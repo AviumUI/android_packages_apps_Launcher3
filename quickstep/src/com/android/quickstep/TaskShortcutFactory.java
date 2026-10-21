@@ -17,6 +17,7 @@
 package com.android.quickstep;
 
 import static android.app.WindowConfiguration.WINDOWING_MODE_FREEFORM;
+import static android.app.WindowConfiguration.WINDOWING_MODE_MINI_WINDOW_EXT;
 import static android.content.Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS;
 import static android.view.Display.DEFAULT_DISPLAY;
 
@@ -420,6 +421,69 @@ public interface TaskShortcutFactory {
                     && !DesktopModeStatus.canEnterDesktopMode(container.asContext());
         }
     };
+
+    TaskShortcutFactory MINI_WINDOW = new TaskShortcutFactory() {
+        @Override
+        public List<SystemShortcut> getShortcuts(RecentsViewContainer container,
+                TaskContainer taskContainer) {
+            final Task task = taskContainer.getTask();
+            if (!task.isDockable) {
+                return null;
+            }
+            return Collections.singletonList(new MiniWindowSystemShortcut(
+                    R.drawable.ic_caption_desktop_button_foreground,
+                    R.string.recent_task_option_mini_window, container, taskContainer));
+        }
+    };
+
+    /**
+     * Opens a recent task in the Avium smart multi-window mini window
+     * ({@code WINDOWING_MODE_MINI_WINDOW_EXT}) instead of full screen.
+     */
+    class MiniWindowSystemShortcut extends SystemShortcut<RecentsViewContainer> {
+        private static final String TAG = "MiniWindowSystemShortcut";
+
+        private final TaskContainer mTaskContainer;
+
+        MiniWindowSystemShortcut(int iconRes, int textRes, RecentsViewContainer container,
+                TaskContainer taskContainer) {
+            super(iconRes, textRes, container, taskContainer.getItemInfo(),
+                    taskContainer.getTaskView());
+            mTaskContainer = taskContainer;
+        }
+
+        @Override
+        public void onClick(View view) {
+            dismissTaskMenuView();
+            final RecentsView rv = mTarget.getOverviewPanel();
+            if (rv == null) {
+                startMiniWindow();
+                return;
+            }
+            rv.finishRecentsAnimation(true /* toHome */, false /* shouldPip */, () -> {
+                mTarget.returnToHomescreen();
+                final Handler handler = rv.getHandler();
+                if (handler != null) {
+                    handler.post(this::startMiniWindow);
+                } else {
+                    new Handler(Looper.getMainLooper()).post(this::startMiniWindow);
+                }
+            });
+        }
+
+        private void startMiniWindow() {
+            final int taskId = mTaskContainer.getTask().key.id;
+            final ActivityOptions options = ActivityOptions.makeBasic();
+            options.setLaunchWindowingMode(WINDOWING_MODE_MINI_WINDOW_EXT);
+            if (!ActivityManagerWrapper.getInstance().startActivityFromRecents(taskId, options)) {
+                Log.w(TAG, "Unable to start task " + taskId + " as mini window");
+                return;
+            }
+            mTarget.getStatsLogManager().logger()
+                    .withItemInfo(mTaskContainer.getItemInfo())
+                    .log(LAUNCHER_SYSTEM_SHORTCUT_FREE_FORM_TAP);
+        }
+    }
 
     TaskShortcutFactory PIN = new TaskShortcutFactory() {
         @Override

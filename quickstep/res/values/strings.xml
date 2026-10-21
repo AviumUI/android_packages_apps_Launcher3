@@ -408,4 +408,5 @@
     <!-- Accessibility announcement for closing the nudge window. [CHAR_LIMIT=16] -->
     <string name="nudge_a11y_close">Close</string>
     <string name="nudge_a11y_image">Nudge image</string>
+    <string name="recent_task_option_mini_window">Mini window</string>
 </resources>

@@ -175,4 +175,5 @@
     <string name="nudge_a11y_title" msgid="2126529303123687912">"智能推送"</string>
     <string name="nudge_a11y_close" msgid="4513937143817625570">"关闭"</string>
     <string name="nudge_a11y_image" msgid="117910310515857252">"智能推送图片"</string>
+    <string name="recent_task_option_mini_window">小窗</string>
 </resources>
