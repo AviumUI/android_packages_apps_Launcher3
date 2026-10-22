@@ -129,7 +129,11 @@ public class LauncherRootView extends InsettableFrameLayout {
             return;
         }
         mDisallowBackGesture = disallowBackGesture;
-        setSystemGestureExclusionRects((mForceHideBackArrow || mDisallowBackGesture)
+        // With the side panel enabled the screen edges belong to the system gesture handler,
+        // otherwise the excluded launcher region swallows the swipe before the panel can see it.
+        final boolean sidebar = android.os.SystemProperties.getBoolean(
+                "persist.avium.smart_sidebar", false);
+        setSystemGestureExclusionRects((!sidebar && (mForceHideBackArrow || mDisallowBackGesture))
                 ? SYSTEM_GESTURE_EXCLUSION_RECT
                 : Collections.emptyList());
     }

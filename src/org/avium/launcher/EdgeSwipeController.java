@@ -74,6 +74,12 @@ public class EdgeSwipeController implements TouchController {
 
     private void updateSystemGestureExclusion() {
         View dragLayer = mLauncher.getDragLayer();
+        if (android.os.SystemProperties.getBoolean("persist.avium.smart_sidebar", false)) {
+            // The side panel owns the screen edges: leave the gesture to the system so that a
+            // swipe in + pause opens the panel instead of starting the in-app edge gesture.
+            dragLayer.setSystemGestureExclusionRects(Collections.emptyList());
+            return;
+        }
         int height = dragLayer.getHeight();
         int width = dragLayer.getWidth();
         if (height == 0 || width == 0) return;
