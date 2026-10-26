@@ -46,6 +46,9 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Trace;
 import android.os.UserHandle;
+import android.os.UserManager;
+import android.content.pm.UserInfo;
+import android.content.pm.ApplicationInfo;
 import android.util.Log;
 import android.util.LongSparseArray;
 
@@ -603,6 +606,40 @@ public class LoaderTask implements Runnable {
         }
     }
 
+    private boolean isCloneProfile(UserHandle user) {
+        UserManager userManager = mContext.getSystemService(UserManager.class);
+        if (userManager == null) {
+            return false;
+        }
+        try {
+            UserInfo info = userManager.getUserInfo(user.getIdentifier());
+            return info != null && info.isCloneProfile();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean isCloneableApp(LauncherActivityInfo app) {
+        ApplicationInfo appInfo = app.getApplicationInfo();
+        if (appInfo == null) {
+            return true;
+        }
+        if (!appInfo.isSystemApp() && !appInfo.isResourceOverlay()) {
+            return true;
+        }
+        String[] allowList = mContext.getResources()
+                .getStringArray(com.android.internal.R.array.cloneable_apps);
+        if (allowList == null) {
+            return false;
+        }
+        for (String allowed : allowList) {
+            if (appInfo.packageName.equals(allowed)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private List<LauncherActivityInfo> loadAllApps() {
         List<LauncherActivityInfo> allActivityList = new ArrayList<>();
         // Clear the list of apps
@@ -631,9 +668,15 @@ public class LoaderTask implements Runnable {
                     isPrivateProfileQuiet = quietMode;
                 }
             }
+            // A clone profile also holds every system app, but only the user installed ones were
+            // actually cloned, see AppUtils#getCloneableAppList in Settings.
+            final boolean cloneProfile = isCloneProfile(user);
             // Create the ApplicationInfos
             for (int i = 0; i < apps.size(); i++) {
                 LauncherActivityInfo app = apps.get(i);
+                if (cloneProfile && !isCloneableApp(app)) {
+                    continue;
+                }
                 AppInfo appInfo = new AppInfo(app, cachedUserInfo,
                         ApiWrapper.INSTANCE.get(mContext), mPmHelper);
                 if (Flags.enableSupportForArchiving() && app.getApplicationInfo().isArchived) {
