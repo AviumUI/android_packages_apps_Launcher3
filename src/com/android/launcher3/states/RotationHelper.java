@@ -90,7 +90,7 @@ public class RotationHelper implements DeviceProfile.OnDeviceProfileChangeListen
     private void setIgnoreAutoRotateSettings(boolean ignoreAutoRotateSettings) {
         if (mDestroyed) return;
         // On large devices we do not handle auto-rotate differently.
-        mIgnoreAutoRotateSettings = ignoreAutoRotateSettings || mForceAllowRotation;
+        mIgnoreAutoRotateSettings = ignoreAutoRotateSettings;
     }
 
     /**
