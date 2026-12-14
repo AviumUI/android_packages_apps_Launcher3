@@ -107,7 +107,7 @@ public class LauncherAnimationRunner extends RemoteAnimationRunnerCompat {
     @UiThread
     private void finishExistingAnimation() {
         if (mAnimationResult != null) {
-            mAnimationResult.finish();
+            mAnimationResult.end();
             mAnimationResult = null;
         }
     }
@@ -141,6 +141,16 @@ public class LauncherAnimationRunner extends RemoteAnimationRunnerCompat {
         private AnimationResult(Runnable syncFinishRunnable, Runnable asyncFinishRunnable) {
             mSyncFinishRunnable = syncFinishRunnable;
             mASyncFinishRunnable = asyncFinishRunnable;
+        }
+
+        @UiThread
+        private void end() {
+            // A merged or cancelled transition no longer owns its window surfaces. Finish the
+            // local animations and their cleanup before notifying the system to release them.
+            if (mAnimator != null) {
+                mAnimator.end();
+            }
+            finish();
         }
 
         @UiThread

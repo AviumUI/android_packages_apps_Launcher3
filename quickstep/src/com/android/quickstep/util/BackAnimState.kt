@@ -47,7 +47,9 @@ class AnimatorBackState(private val springAnim: RectFSpringAnim?, private val an
     }
 
     override fun applyToAnimationResult(result: AnimationResult, c: Context) {
-        result.setAnimation(anim, c)
+        // The window spring is started by the AnimatorSet's start listener. Seeking the set
+        // before starting it dispatches that listener ahead of the normal start lifecycle.
+        result.setAnimation(anim, c, null, false /* skipFirstFrame */)
     }
 
     override fun start(stateManager: StateManager<LauncherState, Launcher>) {
