@@ -31,6 +31,10 @@ class LauncherDepthController(
     blurState: ListenableRef<Boolean>,
 ) : DepthController<LauncherState, QuickstepLauncher>(launcher, blurState) {
 
+    override fun clearWorkspaceDepthTargets() {
+        launcher.depthBlurTargets.forEach { it.setRenderEffect(null) }
+    }
+
     override fun onDepthAndBlurApplied() {
         super.onDepthAndBlurApplied()
         blurWorkspaceDepthTargets()

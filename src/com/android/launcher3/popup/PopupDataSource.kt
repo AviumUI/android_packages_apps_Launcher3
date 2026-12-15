@@ -44,6 +44,8 @@ import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.widget.LauncherAppWidgetHostView
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo
 import javax.inject.Inject
+import org.avium.launcher.folder.AviumFolderSizeSheet
+import org.avium.launcher.folder.AviumLargeFolderSizer
 
 object PopupDataSource : PopupDataMapper {
 
@@ -61,9 +63,34 @@ object PopupDataSource : PopupDataMapper {
             }
         }
 
+    val folderEnlargePopupData =
+        PopupData(
+            iconResId = R.drawable.ic_aspect_ratio,
+            labelResId = R.string.avium_folder_action_enlarge,
+            category = PopupCategory.SYSTEM_SHORTCUT_FIXED,
+            popupAction = AviumLargeFolderSizer::enlargeFolder,
+        )
+
+    val folderShrinkPopupData =
+        PopupData(
+            iconResId = R.drawable.ic_aspect_ratio,
+            labelResId = R.string.avium_folder_action_shrink,
+            category = PopupCategory.SYSTEM_SHORTCUT_FIXED,
+            popupAction = AviumLargeFolderSizer::shrinkFolder,
+        )
+
+    val folderEditPopupData =
+        PopupData(
+            iconResId = R.drawable.gm_edit_24,
+            labelResId = R.string.avium_folder_action_edit,
+            category = PopupCategory.SYSTEM_SHORTCUT_FIXED,
+            popupAction = AviumFolderSizeSheet::show,
+        )
+
     override fun getPopupDataByItemInfo(itemInfo: ItemInfo): List<PopupData>? {
         return when (itemInfo.itemType) {
-            ITEM_TYPE_FOLDER,
+            ITEM_TYPE_FOLDER ->
+                org.avium.launcher.folder.AviumFolderPopupDataProvider.getPopupData(this, itemInfo)
             ITEM_TYPE_APP_GROUP,
             ITEM_TYPE_APPWIDGET,
             ITEM_TYPE_CUSTOM_APPWIDGET -> listOf(removeDataSource)

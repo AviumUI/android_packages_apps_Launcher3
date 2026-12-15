@@ -43,6 +43,7 @@ import com.android.launcher3.util.DefaultsValueProvider
 import com.android.launcher3.util.MultiPropertyFactory
 import com.android.launcher3.util.MultiPropertyFactory.*
 import com.android.launcher3.util.Themes
+import org.avium.launcher.folder.AviumLargeFolderManager
 
 /** Holder for Animators created from [FolderAnimationSpringBuilderManager] */
 class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
@@ -65,6 +66,24 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
         private const val DAMPING_LAUNCHER_SCRIM = 0.98f
         private const val WALLPAPER_ZOOM = 0.125f
 
+        private val VIEW_SCALE_X =
+            object : android.util.FloatProperty<View>("scaleX") {
+                override fun setValue(v: View, value: Float) {
+                    v.scaleX = value
+                }
+
+                override fun get(v: View): Float = v.scaleX
+            }
+
+        private val VIEW_SCALE_Y =
+            object : android.util.FloatProperty<View>("scaleY") {
+                override fun setValue(v: View, value: Float) {
+                    v.scaleY = value
+                }
+
+                override fun get(v: View): Float = v.scaleY
+            }
+
         /**
          * Factory method to take data calculated from [FolderAnimationSpringBuilderManager], and
          * create a [FolderSpringAnimatorSet] with [SpringAnimationBuilder].
@@ -84,6 +103,26 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                 if (isOnDesktop) DAMPING_SHAPE_POSITION_DESKTOP else DAMPING_SHAPE_POSITION_MOBILE
 
             val animatorSet = AnimatorSet()
+            val isLargeFolder = AviumLargeFolderManager.isLargeFolder(folder.mInfo)
+            if (isLargeFolder) {
+                setupLargeFolder(folder, folderAnimData)
+                addLargeFolderContainerAnimators(
+                    folder,
+                    animatorSet,
+                    folderAnimData,
+                    stiffnessShapePosition,
+                    dampingShapePosition,
+                )
+                addAlphaAndColorAnimators(folder, animatorSet, folderAnimData)
+                addWorkspaceAnimators(
+                    folder.context,
+                    animatorSet,
+                    folderAnimData.isOpening,
+                    launcherDelegate,
+                    isOnDesktop,
+                )
+                return FolderSpringAnimatorSet(animatorSet)
+            }
             setupFolder(folder, folderAnimData)
             addFolderScaleAndTranslateAnimators(
                 folder,
@@ -171,6 +210,126 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
             }
         }
 
+        private fun setupLargeFolder(folder: Folder, animationData: FolderAnimationData) {
+            val isOpening = animationData.isOpening
+            folder.apply {
+                pivotX = 0f
+                pivotY = animationData.contentTopOffset.toFloat()
+                alpha = 1f
+                scaleX = if (isOpening) animationData.backgroundScaleX else 1f
+                scaleY = if (isOpening) animationData.backgroundScaleY else 1f
+                translationX = if (isOpening) animationData.backgroundXDistance else 0f
+                translationY = if (isOpening) animationData.backgroundYDistance else 0f
+            }
+            folder.content.apply {
+                alpha = if (isOpening) 0f else 1f
+                scaleX = 1f
+                scaleY = 1f
+                pivotX = 0f
+                pivotY = 0f
+            }
+            folder.mFooter.apply {
+                scaleX = 1f
+                scaleY = 1f
+                pivotX = 0f
+                pivotY = 0f
+            }
+            folder.iconsInReadingOrder.forEach { icon ->
+                icon.alpha = 1f
+                icon.translationX = 0f
+                icon.translationY = 0f
+                icon.scaleX = 1f
+                icon.scaleY = 1f
+            }
+        }
+
+        private fun addLargeFolderContainerAnimators(
+            folder: Folder,
+            animatorSet: AnimatorSet,
+            animationData: FolderAnimationData,
+            stiffnessShapePosition: Float,
+            dampingShapePosition: Float,
+        ) {
+            val isOpening = animationData.isOpening
+            playSpringAnimation(
+                context = folder.context,
+                animatorSet = animatorSet,
+                isOpening = isOpening,
+                startDelay = 0,
+                stiffness = stiffnessShapePosition,
+                damping = dampingShapePosition,
+                startValue = 0f,
+                endValue = 1f,
+                minVisibleChange = MIN_VISIBLE_CHANGE_ALPHA,
+                property = LauncherAnimUtils.VIEW_ALPHA,
+                view = folder.content,
+            )
+            playSpringAnimation(
+                context = folder.context,
+                animatorSet = animatorSet,
+                isOpening = isOpening,
+                startDelay = 0,
+                stiffness = stiffnessShapePosition,
+                damping = dampingShapePosition,
+                startValue = animationData.backgroundXDistance,
+                endValue = 0f,
+                minVisibleChange = MIN_VISIBLE_CHANGE_PIXELS,
+                property = LauncherAnimUtils.VIEW_TRANSLATE_X,
+                view = folder,
+            )
+            playSpringAnimation(
+                context = folder.context,
+                animatorSet = animatorSet,
+                isOpening = isOpening,
+                startDelay = 0,
+                stiffness = stiffnessShapePosition,
+                damping = dampingShapePosition,
+                startValue = animationData.backgroundYDistance,
+                endValue = 0f,
+                minVisibleChange = MIN_VISIBLE_CHANGE_PIXELS,
+                property = LauncherAnimUtils.VIEW_TRANSLATE_Y,
+                view = folder,
+            )
+            playSpringAnimation(
+                context = folder.context,
+                animatorSet = animatorSet,
+                isOpening = isOpening,
+                startDelay = 0,
+                stiffness = stiffnessShapePosition,
+                damping = dampingShapePosition,
+                startValue = animationData.backgroundScaleX,
+                endValue = 1f,
+                minVisibleChange = MIN_VISIBLE_CHANGE_SCALE,
+                property = VIEW_SCALE_X,
+                view = folder,
+            )
+            playSpringAnimation(
+                context = folder.context,
+                animatorSet = animatorSet,
+                isOpening = isOpening,
+                startDelay = 0,
+                stiffness = stiffnessShapePosition,
+                damping = dampingShapePosition,
+                startValue = animationData.backgroundScaleY,
+                endValue = 1f,
+                minVisibleChange = MIN_VISIBLE_CHANGE_SCALE,
+                property = VIEW_SCALE_Y,
+                view = folder,
+            )
+            animatorSet.addListener(
+                object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        folder.alpha = 1f
+                        folder.content.alpha = 1f
+                        folder.scaleX = 1f
+                        folder.scaleY = 1f
+                        folder.translationX = 0f
+                        folder.translationY = 0f
+                    }
+                }
+            )
+        }
+
         private fun addFolderScaleAndTranslateAnimators(
             folder: Folder,
             animatorSet: AnimatorSet,
@@ -231,21 +390,6 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                 property = getScaleProperty(),
                 view = folder.mFooter,
             )
-            // Translate the footer so that it tracks the bottom of the content.
-            playSpringAnimation(
-                context = folder.context,
-                animatorSet = animatorSet,
-                isOpening = isOpening,
-                startDelay = 0,
-                stiffness = stiffnessShapePosition,
-                damping = dampingShapePosition,
-                startValue = -(animationData.contentHeightDifference),
-                endValue = 0f,
-                minVisibleChange = MIN_VISIBLE_CHANGE_PIXELS,
-                property = LauncherAnimUtils.VIEW_TRANSLATE_Y,
-                view = folder.mFooter,
-            )
-
             // Animate the elevation midway so that the shadow is not noticeable in the background.
             val midDuration = animationData.defaultDuration / 2
             playSpringAnimation(

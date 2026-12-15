@@ -28,15 +28,19 @@ import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.PackageManagerHelper.loadPackageName;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.res.Resources;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.MenuItem;
 import android.view.View;
+import android.widget.Toast;
 
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
@@ -60,6 +64,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.android.launcher3.Flags;
 import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.LauncherFiles;
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.dagger.LauncherComponentProvider;
@@ -82,6 +87,9 @@ public class SettingsActivity extends FragmentActivity
     public static final String FIXED_LANDSCAPE_MODE = "pref_fixed_landscape_mode";
 
     private static final String NOTIFICATION_DOTS_PREFERENCE_KEY = "pref_icon_badging";
+    private static final String TABLET_OVERVIEW_STYLE_PREFERENCE_KEY =
+            "pref_tablet_overview_style";
+    private static final int LAUNCHER_RESTART_DELAY_MILLIS = 500;
 
     public static final String EXTRA_FRAGMENT_ARGS = ":settings:fragment_args";
 
@@ -388,8 +396,33 @@ public class SettingsActivity extends FragmentActivity
                 }
                 case HOME_SEARCH_BAR_SETTINGS:
                     return Flags.enableFixedQsbAtBottom();
+                case TABLET_OVERVIEW_STYLE_PREFERENCE_KEY:
+                    preference.setOnPreferenceChangeListener((pref, newValue) -> {
+                        if (!(newValue instanceof Boolean)) {
+                            return false;
+                        }
+                        Context context = getContext();
+                        if (context == null) {
+                            return false;
+                        }
+                        LauncherPrefs.get(context).putSync(
+                                LauncherPrefs.TABLET_OVERVIEW_STYLE.to((Boolean) newValue));
+                        restartLauncherAfterPreferenceCommit();
+                        return true;
+                    });
+                    return true;
             }
             return true;
+        }
+
+        private void restartLauncherAfterPreferenceCommit() {
+            if (getContext() != null) {
+                Toast.makeText(getContext(), R.string.pref_tablet_overview_style_restart_toast,
+                        Toast.LENGTH_SHORT).show();
+            }
+            new Handler(Looper.getMainLooper()).postDelayed(
+                    () -> android.os.Process.killProcess(android.os.Process.myPid()),
+                    LAUNCHER_RESTART_DELAY_MILLIS);
         }
 
         @Override

@@ -361,6 +361,9 @@ public class Launcher extends StatefulActivity<LauncherState>
 
     private WidgetPickerDataProvider mWidgetPickerDataProvider;
 
+    private org.avium.launcher.AppIndexController mAppIndexController;
+    protected org.avium.launcher.EdgeSwipeController mEdgeSwipeController;
+
     // We only want to get the SharedPreferences once since it does an FS stat each time we get
     // it from the context.
     private SharedPreferences mSharedPrefs;
@@ -520,6 +523,24 @@ public class Launcher extends StatefulActivity<LauncherState>
                     RuleController.parseRules(this, R.xml.split_configuration));
         }
         mStartupLatencyLogger.logEnd(LAUNCHER_LATENCY_STARTUP_ACTIVITY_ON_CREATE);
+
+        initAppIndexController();
+    }
+
+    private void initAppIndexController() {
+        mAppIndexController = new org.avium.launcher.AppIndexController(this);
+        mAppIndexController.init();
+        mEdgeSwipeController = new org.avium.launcher.EdgeSwipeController(this);
+        mEdgeSwipeController.setAppIndexController(mAppIndexController);
+        mEdgeSwipeController.setupSystemGestureExclusion();
+        if (mAppsView != null) {
+            mAppsView.getAppsStore().addUpdateListener(() -> {
+                if (mAppIndexController != null) {
+                    mAppIndexController.onAppsChanged();
+                }
+            });
+        }
+        mDragLayer.recreateControllers();
     }
 
     @NonNull View getAccessibilityActionView() {
@@ -2491,7 +2512,13 @@ public class Launcher extends StatefulActivity<LauncherState>
     }
 
     public TouchController[] createTouchControllers() {
-        return new TouchController[] {getDragController(), new AllAppsSwipeController(this)};
+        ArrayList<TouchController> list = new ArrayList<>();
+        if (mEdgeSwipeController != null) {
+            list.add(mEdgeSwipeController);
+        }
+        list.add(getDragController());
+        list.add(new AllAppsSwipeController(this));
+        return list.toArray(new TouchController[list.size()]);
     }
 
     public void onDragLayerHierarchyChanged() {
@@ -2832,18 +2859,19 @@ public class Launcher extends StatefulActivity<LauncherState>
     public Stream<SystemShortcut.Factory> getSupportedShortcuts(ItemInfo itemInfo) {
         int container = itemInfo.container;
         if (container == CONTAINER_DESKTOP || container == CONTAINER_HOTSEAT) {
-            return Stream.of(APP_INFO, WIDGETS, INSTALL, REMOVE);
+            return Stream.of(APP_INFO, WIDGETS, INSTALL, REMOVE, SystemShortcut.UNINSTALL);
         } else if (container == CONTAINER_ALL_APPS || container == CONTAINER_ALL_APPS_PREDICTION) {
             // TODO(b/444744861): Update private space apps to have its own container.
             boolean isPinnable = itemInfo instanceof ItemInfoWithIcon info
                     && (info.runtimeStatusFlags & FLAG_NOT_PINNABLE) == 0;
             if (isPinnable) {
-                return Stream.of(APP_INFO, WIDGETS, INSTALL, ADD_TO_HOME_SCREEN);
+                return Stream.of(APP_INFO, WIDGETS, INSTALL, ADD_TO_HOME_SCREEN,
+                        SystemShortcut.UNINSTALL);
             } else {
-                return Stream.of(APP_INFO, WIDGETS, INSTALL);
+                return Stream.of(APP_INFO, WIDGETS, INSTALL, SystemShortcut.UNINSTALL);
             }
         }
-        return Stream.of(APP_INFO, WIDGETS, INSTALL);
+        return Stream.of(APP_INFO, WIDGETS, INSTALL, SystemShortcut.UNINSTALL);
     }
 
     /**

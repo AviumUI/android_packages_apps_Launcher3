@@ -1,6 +1,8 @@
 package com.android.launcher3.popup;
 
 import static com.android.launcher3.AbstractFloatingView.TYPE_FOLDER;
+import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPLICATION;
+import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_TASK;
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS;
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS_PREDICTION;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_ALLAPPS_UNINSTALL_TAP;
@@ -16,8 +18,12 @@ import static com.android.launcher3.util.PackageManagerHelper.parseTargetForAppI
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.LauncherActivityInfo;
+import android.content.pm.LauncherApps;
 import android.content.pm.ShortcutInfo;
 import android.graphics.Rect;
+import android.net.Uri;
 import android.os.Process;
 import android.os.UserHandle;
 import android.util.Log;
@@ -25,6 +31,7 @@ import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.ImageView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -669,6 +676,21 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
         @Override
         public void onClick(View view) {
             dismissTaskMenuView();
+            if (Flags.enableAviumBubbleStarter()) {
+                String packageName = mItemInfo.getTargetPackage();
+                if (packageName == null) {
+                    Log.w(TAG, "Bubble launch failed: no package");
+                    return;
+                }
+                Intent broadcast = new Intent("org.avium.LAUNCH_BUBBLE");
+                broadcast.putExtra("package_name", packageName);
+                broadcast.putExtra(Intent.EXTRA_USER_HANDLE, mItemInfo.user.getIdentifier());
+                broadcast.setPackage("com.android.systemui");
+                broadcast.addFlags(Intent.FLAG_RECEIVER_INCLUDE_BACKGROUND);
+                Context context = view.getContext();
+                context.sendBroadcastAsUser(broadcast, UserHandle.ALL);
+                return;
+            }
             if (mStarter == null) {
                 Log.w(TAG, "starter null!");
                 return;
@@ -691,6 +713,62 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
                 mStarter.showAppBubble(intent, mItemInfo.user, getEntryPoint());
             } else {
                 Log.w(TAG, "unable to bubble, no intent: " + mItemInfo);
+            }
+        }
+    }
+
+    public static final Factory<ActivityContext> UNINSTALL = (activity, itemInfo, originalView) ->
+            itemInfo.getTargetComponent() == null
+                    || com.android.launcher3.util.PackageManagerHelper.isSystemApp(
+                            (Context) activity,
+                            itemInfo.getTargetComponent().getPackageName())
+                    ? null : new UnInstall<>(activity, itemInfo, originalView);
+
+    public static class UnInstall<T extends ActivityContext> extends SystemShortcut<T> {
+
+        public UnInstall(T target, ItemInfo itemInfo, View originalView) {
+            super(R.drawable.ic_uninstall_no_shadow, R.string.uninstall_drop_target_label,
+                    target, itemInfo, originalView);
+        }
+
+        private ComponentName getUninstallTarget(ItemInfo item, Context context) {
+            Intent intent = null;
+            UserHandle user = null;
+            if (item != null
+                    && (item.itemType == ITEM_TYPE_APPLICATION
+                            || item.itemType == ITEM_TYPE_TASK)) {
+                intent = item.getIntent();
+                user = item.user;
+            }
+            if (intent != null) {
+                LauncherActivityInfo info = context.getSystemService(LauncherApps.class)
+                        .resolveActivity(intent, user);
+                if (info != null
+                        && (info.getApplicationInfo().flags & ApplicationInfo.FLAG_SYSTEM) == 0) {
+                    return info.getComponentName();
+                }
+            }
+            return null;
+        }
+
+        @Override
+        public void onClick(View view) {
+            Context context = view.getContext();
+            ComponentName cn = getUninstallTarget(mItemInfo, context);
+            if (cn == null) {
+                Toast.makeText(context, R.string.uninstall_system_app_text,
+                        Toast.LENGTH_SHORT).show();
+                return;
+            }
+            try {
+                Intent intent = Intent.parseUri(
+                        context.getString(R.string.delete_package_intent), 0)
+                        .setData(Uri.fromParts("package", cn.getPackageName(), cn.getClassName()))
+                        .putExtra(Intent.EXTRA_USER, mItemInfo.user);
+                mTarget.startActivitySafely(view, intent, mItemInfo);
+                AbstractFloatingView.closeAllOpenViews(mTarget);
+            } catch (java.net.URISyntaxException e) {
+                // Do nothing.
             }
         }
     }

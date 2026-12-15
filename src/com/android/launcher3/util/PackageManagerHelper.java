@@ -26,8 +26,10 @@ import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.LauncherActivityInfo;
 import android.content.pm.LauncherApps;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageManager.NameNotFoundException;
+import android.content.pm.ResolveInfo;
 import android.graphics.Rect;
 import android.os.Bundle;
 import android.os.Process;
@@ -82,6 +84,43 @@ public class PackageManagerHelper {
     /**
      * Returns the installing app package for the given package
      */
+    public static boolean isSystemApp(@NonNull final Context context, String pkgName) {
+        return isSystemApp(context, null, pkgName);
+    }
+
+    public static boolean isSystemApp(@NonNull final Context context, Intent intent) {
+        return isSystemApp(context, intent, null);
+    }
+
+    public static boolean isSystemApp(@NonNull final Context context, Intent intent,
+            String pkgName) {
+        PackageManager pm = context.getPackageManager();
+        String packageName = null;
+        if (intent != null) {
+            ComponentName cn = intent.getComponent();
+            if (cn == null) {
+                ResolveInfo info = pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY);
+                if (info != null && info.activityInfo != null) {
+                    packageName = info.activityInfo.packageName;
+                }
+            } else {
+                packageName = cn.getPackageName();
+            }
+        } else {
+            packageName = pkgName;
+        }
+        if (packageName != null) {
+            try {
+                PackageInfo info = pm.getPackageInfo(packageName, 0);
+                return info != null && info.applicationInfo != null
+                        && ((info.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0);
+            } catch (NameNotFoundException e) {
+                return false;
+            }
+        }
+        return false;
+    }
+
     public String getAppInstallerPackage(@NonNull final String packageName) {
         try {
             return mPm.getInstallSourceInfo(packageName).getInstallingPackageName();

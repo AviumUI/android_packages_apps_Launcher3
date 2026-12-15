@@ -357,6 +357,8 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
             )
 
         @JvmField val ENABLE_COMPOSITION_TRACING = backedUpItem(COMPOSITION_TRACING_PREF_KEY, false)
+        @JvmField val TABLET_OVERVIEW_STYLE = backedUpItem("pref_tablet_overview_style", false)
+        @JvmField val DOUBLE_TAP_SLEEP = backedUpItem("pref_sleep_gesture", true)
 
         @JvmField
         val FIXED_LANDSCAPE_MODE = backedUpItem(SettingsActivity.FIXED_LANDSCAPE_MODE, false)

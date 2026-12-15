@@ -108,6 +108,21 @@ public class DepthController<
     /**
      * Sets if the underlying activity is started or not
      */
+    public void dispose() {
+        stateDepth.setValue(DEPTH_0_PERCENT);
+        widgetDepth.setValue(DEPTH_0_PERCENT);
+        folderDepth.setValue(DEPTH_0_PERCENT);
+        setActivityStarted(false);
+        View rootView = mContainer.getRootView();
+        if (rootView != null && mOnAttachListener != null) {
+            rootView.removeOnAttachStateChangeListener(mOnAttachListener);
+            mOnAttachListener = null;
+        }
+        if (mContainer.getScrimView() != null) {
+            mContainer.getScrimView().removeOpaquenessListener(mOpaquenessListener);
+        }
+    }
+
     public void setActivityStarted(boolean isStarted) {
         if (isStarted) {
             addOnDrawListener();

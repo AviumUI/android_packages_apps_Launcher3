@@ -185,6 +185,10 @@ import com.android.wm.shell.shared.compat.AnimatedSurface;
 import com.android.wm.shell.shared.compat.AnimatedSurfaceUtils;
 import com.android.wm.shell.shared.desktopmode.DesktopModeStatus;
 
+import org.avium.launcher.anim.AviumRemoteAnimationTargetUtils;
+import org.avium.launcher.folder.AviumLargeFolderManager;
+import org.avium.launcher.folder.AviumLargeFolderTransitionHelper;
+
 import java.io.PrintWriter;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -1756,6 +1760,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         FloatingIconView floatingIconView = null;
         FloatingWidgetView floatingWidget = null;
         RectF targetRect = new RectF();
+        boolean isAviumLargeFolderTarget = false;
 
         RemoteAnimationTarget runningTaskTarget = null;
         boolean isTransluscent = false;
@@ -1766,6 +1771,11 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                 break;
             }
         }
+        launcherView = AviumLargeFolderManager.resolveClosingTarget(
+                launcherView,
+                AviumRemoteAnimationTargetUtils.getPackageName(runningTaskTarget),
+                runningTaskTarget == null || runningTaskTarget.taskInfo == null
+                        ? null : UserHandle.of(runningTaskTarget.taskInfo.userId));
 
         // Get floating view and target rect.
         if (launcherView instanceof LauncherAppWidgetHostView) {
@@ -1777,6 +1787,9 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             floatingWidget = FloatingWidgetView.getFloatingWidgetView(mLauncher,
                     (LauncherAppWidgetHostView) launcherView, targetRect, windowSize,
                     getWindowCornerRadius(mLauncher), isTransluscent, fallbackBackgroundColor);
+        } else if (AviumLargeFolderTransitionHelper.getTargetBounds(
+                mLauncher, launcherView, targetRect)) {
+            isAviumLargeFolderTarget = true;
         } else if (launcherView != null && !RemoveAnimationSettingsTracker.INSTANCE.get(
                 mLauncher).isRemoveAnimationEnabled()) {
             floatingIconView = getFloatingIconView(mLauncher, launcherView, null,
@@ -1878,20 +1891,54 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                             super.onUpdate(currentRectF, progress);
                         }
                     });
-        } else {
-            // If no floating icon or widget is present, animate the to the default window
-            // target rect.
-            anim.addOnUpdateListener(new SpringAnimRunner(
-                    targets, targetRect, closingWindowStartRectF,
-                    mLauncher,
-                    startWindowCornerRadius));
+        }
+        AviumLargeFolderTransitionHelper largeFolderTransitionHelper = isAviumLargeFolderTarget
+                ? new AviumLargeFolderTransitionHelper(launcherView)
+                : null;
+        if (floatingIconView == null && floatingWidget == null) {
+            SpringAnimRunner runner = isAviumLargeFolderTarget
+                    ? new SpringAnimRunner(
+                            targets, targetRect, closingWindowStartRectF,
+                            mLauncher, startWindowCornerRadius) {
+                        @Override
+                        protected float getWindowAlpha(float progress) {
+                            return AviumLargeFolderTransitionHelper.getWindowAlpha(progress);
+                        }
+
+                        @Override
+                        public void onUpdate(RectF currentRectF, float progress) {
+                            largeFolderTransitionHelper.prepare();
+                            super.onUpdate(currentRectF, progress);
+                        }
+                    }
+                    : new SpringAnimRunner(
+                            targets, targetRect, closingWindowStartRectF,
+                            mLauncher, startWindowCornerRadius);
+            anim.addOnUpdateListener(runner);
         }
 
         // Use a fixed velocity to start the animation.
+        boolean finalIsAviumLargeFolderTarget = isAviumLargeFolderTarget;
+        AviumLargeFolderTransitionHelper finalLargeFolderTransitionHelper =
+                largeFolderTransitionHelper;
         animation.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationStart(Animator animation) {
+                if (finalIsAviumLargeFolderTarget) {
+                    finalLargeFolderTransitionHelper.prepare();
+                }
                 anim.start(mLauncher, mDeviceProfile, velocityPxPerS);
+            }
+
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                // The spring is not a child of the AnimatorSet. End it explicitly when the
+                // remote animation ends so its floating icon/widget is restored before the
+                // system releases the closing window's leash.
+                anim.end();
+                if (finalIsAviumLargeFolderTarget) {
+                    finalLargeFolderTransitionHelper.restoreOnce();
+                }
             }
         });
         return anim;
