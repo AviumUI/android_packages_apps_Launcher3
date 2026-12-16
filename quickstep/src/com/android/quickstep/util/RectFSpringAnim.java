@@ -91,6 +91,15 @@ public class RectFSpringAnim extends SurfaceReleaseCheck {
                 }
             };
 
+    // Cached spring velocity/damping constants to avoid per-start resource lookups
+    private static volatile boolean sConstantsLoaded;
+    private static long sCachedMinVelocityXPxPerS;
+    private static long sCachedMaxVelocityXPxPerS;
+    private static long sCachedMinVelocityYPxPerS;
+    private static long sCachedMaxVelocityYPxPerS;
+    private static float sCachedFallOffFactor;
+    private static float sCachedDampingZ;
+
     private final RectF mStartRect;
     private final RectF mTargetRect;
     private final RectF mCurrentRect = new RectF();
@@ -202,7 +211,22 @@ public class RectFSpringAnim extends SurfaceReleaseCheck {
      * @param context The activity context.
      * @param velocityPxPerMs Velocity of swipe in px/ms.
      */
+    private static synchronized void ensureConstantsLoaded(Context context) {
+        if (sConstantsLoaded) {
+            return;
+        }
+        ResourceProvider rp = DynamicResource.provider(context);
+        sCachedMinVelocityXPxPerS = rp.getInt(R.dimen.swipe_up_min_velocity_x_px_per_s);
+        sCachedMaxVelocityXPxPerS = rp.getInt(R.dimen.swipe_up_max_velocity_x_px_per_s);
+        sCachedMinVelocityYPxPerS = rp.getInt(R.dimen.swipe_up_min_velocity_y_px_per_s);
+        sCachedMaxVelocityYPxPerS = rp.getInt(R.dimen.swipe_up_max_velocity_y_px_per_s);
+        sCachedFallOffFactor = rp.getFloat(R.dimen.swipe_up_max_velocity_fall_off_factor);
+        sCachedDampingZ = rp.getFloat(R.dimen.swipe_up_rect_scale_damping_ratio_v2);
+        sConstantsLoaded = true;
+    }
+
     public void start(Context context, @Nullable DeviceProfile profile, PointF velocityPxPerMs) {
+        ensureConstantsLoaded(context);
         // Only tell caller that we ended if both x and y animations have ended.
         OnAnimationEndListener onXEndListener = ((animation, canceled, centerX, velocityX) -> {
             mRectXAnimEnded = true;
@@ -221,20 +245,15 @@ public class RectFSpringAnim extends SurfaceReleaseCheck {
         float endY = getTrackedYFromRect(mTargetRect);
         float minVisibleChange = Math.abs(1f / mStartRect.height());
 
-        ResourceProvider rp = DynamicResource.provider(context);
-        long minVelocityXPxPerS = rp.getInt(R.dimen.swipe_up_min_velocity_x_px_per_s);
-        long maxVelocityXPxPerS = rp.getInt(R.dimen.swipe_up_max_velocity_x_px_per_s);
-        long minVelocityYPxPerS = rp.getInt(R.dimen.swipe_up_min_velocity_y_px_per_s);
-        long maxVelocityYPxPerS = rp.getInt(R.dimen.swipe_up_max_velocity_y_px_per_s);
-        float fallOffFactor = rp.getFloat(R.dimen.swipe_up_max_velocity_fall_off_factor);
-
         // We want the actual initial velocity to never dip below the minimum, and to taper off
         // once it's above the soft cap so that we can prevent the window from flying off
         // screen, while maintaining a natural feel.
         xVelocityPxPerS = adjustVelocity(
-                xVelocityPxPerS, minVelocityXPxPerS, maxVelocityXPxPerS, fallOffFactor);
+                xVelocityPxPerS, sCachedMinVelocityXPxPerS, sCachedMaxVelocityXPxPerS,
+                sCachedFallOffFactor);
         yVelocityPxPerS = adjustVelocity(
-                yVelocityPxPerS, minVelocityYPxPerS, maxVelocityYPxPerS, fallOffFactor);
+                yVelocityPxPerS, sCachedMinVelocityYPxPerS, sCachedMaxVelocityYPxPerS,
+                sCachedFallOffFactor);
 
         mRectXSpring =
                 new SpringAnimation(this, RECT_CENTER_X)
@@ -257,13 +276,12 @@ public class RectFSpringAnim extends SurfaceReleaseCheck {
                         .setStartVelocity(yVelocityPxPerS)
                         .addEndListener(onYEndListener);
 
-        float dampingZ = rp.getFloat(R.dimen.swipe_up_rect_scale_damping_ratio_v2);
         mRectScaleAnim =
                 new SpringAnimation(this, RECT_SCALE_PROGRESS)
                         .setSpring(
                                 new SpringForce(1f)
                                         .setStiffness(mRectStiffness)
-                                        .setDampingRatio(dampingZ))
+                                        .setDampingRatio(sCachedDampingZ))
                         .setStartVelocity(velocityPxPerMs.y * minVisibleChange)
                         .setMaxValue(1f)
                         .setMinimumVisibleChange(minVisibleChange)
@@ -322,28 +340,32 @@ public class RectFSpringAnim extends SurfaceReleaseCheck {
         }
 
         if (!mOnUpdateListeners.isEmpty()) {
-            float currentWidth = Utilities.mapRange(mCurrentScaleProgress, mStartRect.width(),
-                    mTargetRect.width());
-            float currentHeight = Utilities.mapRange(mCurrentScaleProgress, mStartRect.height(),
-                    mTargetRect.height());
+            float startWidth = mStartRect.width();
+            float startHeight = mStartRect.height();
+            float currentWidth = startWidth
+                    + mCurrentScaleProgress * (mTargetRect.width() - startWidth);
+            float currentHeight = startHeight
+                    + mCurrentScaleProgress * (mTargetRect.height() - startHeight);
+            float halfWidth = currentWidth * 0.5f;
             switch (mTracking) {
                 case TRACKING_TOP:
-                    mCurrentRect.set(mCurrentCenterX - currentWidth / 2,
+                    mCurrentRect.set(mCurrentCenterX - halfWidth,
                             mCurrentY,
-                            mCurrentCenterX + currentWidth / 2,
+                            mCurrentCenterX + halfWidth,
                             mCurrentY + currentHeight);
                     break;
                 case TRACKING_BOTTOM:
-                    mCurrentRect.set(mCurrentCenterX - currentWidth / 2,
+                    mCurrentRect.set(mCurrentCenterX - halfWidth,
                             mCurrentY - currentHeight,
-                            mCurrentCenterX + currentWidth / 2,
+                            mCurrentCenterX + halfWidth,
                             mCurrentY);
                     break;
                 case TRACKING_CENTER:
-                    mCurrentRect.set(mCurrentCenterX - currentWidth / 2,
-                            mCurrentY - currentHeight / 2,
-                            mCurrentCenterX + currentWidth / 2,
-                            mCurrentY + currentHeight / 2);
+                    float halfHeight = currentHeight * 0.5f;
+                    mCurrentRect.set(mCurrentCenterX - halfWidth,
+                            mCurrentY - halfHeight,
+                            mCurrentCenterX + halfWidth,
+                            mCurrentY + halfHeight);
                     break;
             }
             for (OnUpdateListener onUpdateListener : mOnUpdateListeners) {
