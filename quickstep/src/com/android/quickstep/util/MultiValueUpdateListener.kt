@@ -19,8 +19,6 @@ import android.animation.ValueAnimator
 import android.animation.ValueAnimator.AnimatorUpdateListener
 import android.view.animation.Interpolator
 import com.android.app.animation.Interpolators.LINEAR
-import com.android.launcher3.Utilities
-
 /**
  * Utility class to update multiple values with different interpolators and durations during the
  * same animation.
@@ -33,9 +31,10 @@ constructor(val defaultInterpolator: Interpolator = LINEAR) : AnimatorUpdateList
     override fun onAnimationUpdate(animator: ValueAnimator) {
         val percent = animator.animatedFraction
 
-        allProperties.forEach {
-            val interpolatedPercent = it.interpolator.getInterpolation(percent)
-            it.value = Utilities.mapRange(interpolatedPercent, it.startValue, it.endValue)
+        for (i in allProperties.size - 1 downTo 0) {
+            val prop = allProperties[i]
+            val interpolatedPercent = prop.interpolator.getInterpolation(percent)
+            prop.value = prop.startValue + interpolatedPercent * (prop.endValue - prop.startValue)
         }
         onUpdate(percent, false /* initOnly */)
     }
