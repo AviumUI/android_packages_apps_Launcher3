@@ -1039,6 +1039,7 @@ public abstract class RecentsView<
         // OverviewActionsView related.
         mIs3PLauncher = !mOverviewComponentObserver.isHomeAndOverviewSame();
         mActionsView = actionsView;
+        mActionsView.setClearAllRunnable(this::dismissAllTasks);
         mActionsView.updateHiddenFlags(HIDDEN_NO_TASKS, !hasTaskViews());
 
         // RecentsViewContainer provided dependencies.

@@ -126,6 +126,12 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
 
     /** Container for the action buttons below a focused, non-split Overview tile. */
     protected LinearLayout mActionButtons;
+    @Nullable
+    private View mScreenshotButton;
+    @Nullable
+    private View mClearAllButton;
+    @Nullable
+    private Runnable mClearAllRunnable;
 
     @ActionsHiddenFlags
     private int mHiddenFlags;
@@ -167,11 +173,13 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         // The screenshot button is implemented as a Button in launcher3 and NexusLauncher, but is
         // an ImageButton in go launcher (does not share a common class with Button). Take care when
         // casting this.
-        View screenshotButton = findViewById(R.id.action_screenshot);
-        screenshotButton.setOnClickListener(this);
-        View clearAllButton = findViewById(R.id.action_clear_all);
-        if (clearAllButton != null) {
-            clearAllButton.setOnClickListener(this);
+        mScreenshotButton = findViewById(R.id.action_screenshot);
+        if (mScreenshotButton != null) {
+            mScreenshotButton.setOnClickListener(this);
+        }
+        mClearAllButton = findViewById(R.id.action_clear_all);
+        if (mClearAllButton != null) {
+            mClearAllButton.setOnClickListener(this);
         }
     }
 
@@ -184,16 +192,26 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         mCallbacks = callbacks;
     }
 
+    public void setClearAllRunnable(@Nullable Runnable clearAllRunnable) {
+        mClearAllRunnable = clearAllRunnable;
+    }
+
     @Override
     public void onClick(View view) {
+        int id = view.getId();
+        if (id == R.id.action_clear_all) {
+            if (mCallbacks != null) {
+                mCallbacks.onClearAllTasksRequested();
+            } else if (mClearAllRunnable != null) {
+                mClearAllRunnable.run();
+            }
+            return;
+        }
         if (mCallbacks == null) {
             return;
         }
-        int id = view.getId();
         if (id == R.id.action_screenshot) {
             mCallbacks.onScreenshot();
-        } else if (id == R.id.action_clear_all) {
-            mCallbacks.onClearAllTasksRequested();
         }
     }
 
@@ -216,8 +234,24 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         } else {
             mHiddenFlags &= ~visibilityFlags;
         }
-        boolean isHidden = mHiddenFlags != 0;
+        updateButtonsVisibility();
+    }
+
+    private void updateButtonsVisibility() {
+        boolean actionsInMenu = (mHiddenFlags & HIDDEN_ACTIONS_IN_MENU) != 0;
+        if (mScreenshotButton != null) {
+            mScreenshotButton.setVisibility(
+                    (actionsInMenu || mIsGroupedTask) ? View.GONE : View.VISIBLE);
+        }
+        // Keep the global Clear All button visible in tablet/grid overview where task-specific
+        // actions (Screenshot) live in the task menu, and when viewing a grouped split task.
+        int containerHiddenFlags = mClearAllButton != null
+                ? (mHiddenFlags & ~HIDDEN_ACTIONS_IN_MENU)
+                : mHiddenFlags;
+        boolean isHidden = containerHiddenFlags != 0;
         mMultiValueAlpha.get(INDEX_HIDDEN_FLAGS_ALPHA).setValue(isHidden ? 0 : 1);
+        boolean showActions = mClearAllButton != null || !mIsGroupedTask;
+        mMultiValueAlpha.get(INDEX_GROUPED_ALPHA).setValue(showActions ? 1 : 0);
     }
 
     /**
@@ -246,9 +280,7 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
     public void updateForGroupedTask(boolean isGroupedTask) {
         Log.d(TAG, "updateForGroupedTask() called with: isGroupedTask = [" + isGroupedTask + "]");
         mIsGroupedTask = isGroupedTask;
-        boolean showActions = !mIsGroupedTask;
-        Log.d(TAG, "updateActionButtonsVisibility() called: showActions = [" + showActions + "]");
-        mMultiValueAlpha.get(INDEX_GROUPED_ALPHA).setValue(showActions ? 1 : 0);
+        updateButtonsVisibility();
     }
 
     public MultiPropertyFactory<View>.MultiProperty getContentAlpha() {
@@ -316,7 +348,8 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
             int modalTaskbarHeight = mDp.getTaskbarProfile().isTransientTaskbar()
                     ? mDp.getTaskbarProfile().getStashedTaskbarHeight()
                     : mDp.getTaskbarProfile().getHeight();
-            return modalTaskbarHeight + mDp.getOverviewProfile().getActionsTopMarginPx();
+            int bottomAnchor = Math.max(modalTaskbarHeight, mInsets.bottom);
+            return bottomAnchor + mDp.getOverviewProfile().getActionsTopMarginPx();
         }
 
         // Align to bottom of task Rect.
