@@ -133,6 +133,7 @@ public final class AviumFreeformGestureOverlayView extends View {
     private final RectF mBorderRect = new RectF();
     private final RectF mArcRect = new RectF();
     private final RectF mWindowRect = new RectF();
+    private final RectF mFallbackRefRect = new RectF();
 
     private final FloatValueHolder mAppearHolder = new FloatValueHolder(0f);
     private final FloatValueHolder mWrapNearHolder = new FloatValueHolder(0f);
@@ -373,16 +374,20 @@ public final class AviumFreeformGestureOverlayView extends View {
             outRect.set(referenceRect);
             return;
         }
+        boolean useLandscape = !referenceRect.isEmpty()
+                ? referenceRect.width() > referenceRect.height()
+                : width > height;
+        float shortEdge = Math.min(width, height);
         float fullW;
         float fullH;
-        if (height >= width) {
-            // Portrait: WindowResizingAlgorithm.getPopUpViewDefalutBounds -> (w, w * 16/9)
-            fullW = width * WM_PINNED_SCALE_DEFAULT;
-            fullH = fullW * WM_POPUP_DEFAULT_RATIO;
-        } else {
-            // Landscape: WindowResizingAlgorithm.getPopUpViewDefalutBounds -> (h * 16/9, h)
-            fullH = height * WM_PINNED_SCALE_DEFAULT;
+        if (useLandscape) {
+            // Landscape: WindowResizingAlgorithm.getPopUpViewDefalutBounds -> (short * 16/9, short)
+            fullH = shortEdge * WM_PINNED_SCALE_DEFAULT;
             fullW = fullH * WM_POPUP_DEFAULT_RATIO;
+        } else {
+            // Portrait: WindowResizingAlgorithm.getPopUpViewDefalutBounds -> (short, short * 16/9)
+            fullW = shortEdge * WM_PINNED_SCALE_DEFAULT;
+            fullH = fullW * WM_POPUP_DEFAULT_RATIO;
         }
         float availW = Math.max(1f, width - WM_BOUNDARY_GAP_PX);
         float availH = Math.max(1f, height - WM_BOUNDARY_GAP_PX * 2f);
@@ -646,7 +651,8 @@ public final class AviumFreeformGestureOverlayView extends View {
         }
 
         if (!mHasWindowBounds) {
-            computeTopRightCradleRect(new RectF(0, 0, width, height), mWindowRect);
+            mFallbackRefRect.set(0f, 0f, width, height);
+            computeTopRightCradleRect(mFallbackRefRect, mWindowRect);
         }
 
         float appearT = mAppearValue;

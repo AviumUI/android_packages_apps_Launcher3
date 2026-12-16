@@ -282,6 +282,7 @@ public abstract class AbsSwipeUpHandler<
     private static final VibrationEffect AVIUM_HAPTIC_COMMIT_FALLBACK =
             VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK);
     private static final String ACTION_PIN_LAST_APP = "org.avium.PINNED_LAST_APP";
+    private final boolean mAviumFreeformGestureEnabled;
     private boolean mAviumGestureArmed = false;
     private boolean mAviumGestureEnded = false;
     private boolean mAviumOtherTaskViewsDimmed = false;
@@ -313,6 +314,7 @@ public abstract class AbsSwipeUpHandler<
     private final FloatValueHolder mAviumDockHolder = new FloatValueHolder(0f);
     @Nullable private SpringAnimation mAviumDockSpring = null;
     @Nullable private ValueAnimator mAviumWrapLeadAnim = null;
+    @Nullable private ValueAnimator mAviumFreeformPullAnim = null;
     private final RectF mAviumDockStartRectHome = new RectF();
     private final RectF mAviumDockCradleRectHome = new RectF();
     private final RectF mAviumCurrentDockedRect = new RectF();
@@ -524,6 +526,8 @@ public abstract class AbsSwipeUpHandler<
         mTouchTimeMs = touchTimeMs;
         mContinuingLastGesture = continuingLastGesture;
         mRotationTouchHelper = rotationTouchHelper;
+        mAviumFreeformGestureEnabled = android.os.SystemProperties.getBoolean(
+                "persist.avium.launchergesture", false);
 
         Resources res = context.getResources();
         mQuickSwitchScaleScrollThreshold = res
@@ -1155,6 +1159,23 @@ public abstract class AbsSwipeUpHandler<
         return CUSTOM_GESTURE_DISARM_THRESHOLD - getAviumRightwardBias();
     }
 
+    private boolean isAviumFreeformGestureBlocked() {
+        return !mAviumFreeformGestureEnabled
+                || mWasLauncherAlreadyVisible
+                || mIsSwipeForSplit
+                || (mRemoteTargetHandles != null && mRemoteTargetHandles.length > 1);
+    }
+
+    private boolean isAviumRotationMismatched() {
+        if (mRemoteTargetHandles == null || mRemoteTargetHandles.length == 0) {
+            return false;
+        }
+        RecentsOrientedState orientationState =
+                mRemoteTargetHandles[0].getTaskViewSimulator().getOrientationState();
+        return orientationState.getDisplayRotation()
+                != orientationState.getRecentsActivityRotation();
+    }
+
     private void updateAviumFreeformGestureHint() {
         if (mAviumGestureEnded
                 || mGestureState.getEndTarget() != null
@@ -1162,9 +1183,7 @@ public abstract class AbsSwipeUpHandler<
                 || mAviumFreeformPullAnimating) {
             return;
         }
-        boolean isAviumGestureEnable = android.os.SystemProperties.getBoolean(
-                "persist.avium.launchergesture", false);
-        if (!isAviumGestureEnable || mWasLauncherAlreadyVisible || mContainer == null) {
+        if (isAviumFreeformGestureBlocked() || mContainer == null) {
             dismissAviumFreeformOverlay(/* immediate= */ false);
             return;
         }
@@ -1226,6 +1245,7 @@ public abstract class AbsSwipeUpHandler<
 
     private void startAviumCradleDock(@NonNull AviumFreeformGestureOverlayView overlay) {
         if (mIsSwipeForSplit
+                || isAviumRotationMismatched()
                 || mRecentsAnimationTargets == null
                 || mRemoteTargetHandles == null
                 || mRemoteTargetHandles.length == 0
@@ -1719,14 +1739,13 @@ public abstract class AbsSwipeUpHandler<
                     workspace.setScaleX(keepHomeVisible ? 1f : mAviumSavedWorkspaceScale);
                     workspace.setScaleY(keepHomeVisible ? 1f : mAviumSavedWorkspaceScale);
                     workspace.setTranslationY(keepHomeVisible ? 0f : mAviumSavedWorkspaceTransY);
-                    int currentPage = workspace.getCurrentPage();
                     int childCount = workspace.getChildCount();
                     for (int i = 0; i < childCount; i++) {
                         View child = workspace.getChildAt(i);
                         if (child instanceof CellLayout) {
                             View shortcuts = ((CellLayout) child).getShortcutsAndWidgets();
                             if (shortcuts != null) {
-                                shortcuts.setAlpha(keepHomeVisible && i == currentPage ? 1f : 0f);
+                                shortcuts.setAlpha(keepHomeVisible ? 1f : 0f);
                             }
                         }
                     }
@@ -1991,7 +2010,13 @@ public abstract class AbsSwipeUpHandler<
 
     @Override
     public void onRecentsAnimationCanceled(HashMap<Integer, ThumbnailData> thumbnailDatas) {
+        mCanceled = true;
         mAviumGestureEnded = true;
+        if (mAviumFreeformPullAnim != null) {
+            ValueAnimator pullAnim = mAviumFreeformPullAnim;
+            mAviumFreeformPullAnim = null;
+            pullAnim.cancel();
+        }
         ActiveGestureProtoLogProxy.logAbsSwipeUpHandlerOnRecentsAnimationCanceled();
         mContextInitListener.unregister("AbsSwipeUpHandler.onRecentsAnimationCanceled");
         mStateCallback.setStateOnUiThread(STATE_GESTURE_CANCELLED | STATE_HANDLER_INVALIDATED);
@@ -2440,10 +2465,8 @@ public abstract class AbsSwipeUpHandler<
                 velocityPxPerMs, endVelocityPxPerMs, isFling, isCancel, horizontalTouchSlopPassed);
         final GestureEndTarget finalEndTarget;
         final float progress = mCurrentShift.value;
-        boolean isAviumGestureEnable = android.os.SystemProperties.getBoolean("persist.avium.launchergesture", false);
         boolean triggerAviumFreeform = !isCancel
-                && !mWasLauncherAlreadyVisible
-                && isAviumGestureEnable
+                && !isAviumFreeformGestureBlocked()
                 && (mAviumGestureArmed || progress > getAviumEffectiveTriggerThreshold());
         if (triggerAviumFreeform) {
             mAviumGestureArmed = false;
@@ -3340,11 +3363,11 @@ public abstract class AbsSwipeUpHandler<
     private void invalidateHandlerWithLauncher() {
         mAviumGestureEnded = true;
         endLauncherTransitionController();
+        dismissAviumFreeformOverlay(/* immediate= */ true);
         if (mAviumFreeformLaunched && mContainer instanceof QuickstepLauncher) {
             ((QuickstepLauncher) mContainer).getStateManager()
                     .goToState(LauncherState.NORMAL, /* animated= */ false);
         }
-        dismissAviumFreeformOverlay(/* immediate= */ true);
 
         if (mRecentsView != null) {
             mRecentsView.onGestureAnimationEnd();
@@ -4136,7 +4159,8 @@ public abstract class AbsSwipeUpHandler<
         if (!hasTargets()
                 || mRemoteTargetHandles == null
                 || mRemoteTargetHandles.length == 0
-                || mDp == null) {
+                || mDp == null
+                || isAviumRotationMismatched()) {
             mAviumFreeformCommitPending = false;
             mAviumFreeformPullAnimating = false;
             clearAviumCradleDock();
@@ -4323,6 +4347,9 @@ public abstract class AbsSwipeUpHandler<
         pullAnim.addListener(new AnimationSuccessListener() {
             @Override
             public void onAnimationSuccess(Animator animator) {
+                if (mAviumFreeformPullAnim == animator) {
+                    mAviumFreeformPullAnim = null;
+                }
                 mAviumFreeformPullAnimating = false;
                 mAviumFreeformCommitPending = false;
                 finishAviumReleaseBlur();
@@ -4334,7 +4361,9 @@ public abstract class AbsSwipeUpHandler<
                     AviumFreeformGestureOverlayView.removeAllFrom(
                             (BaseDragLayer<?>) mContainer.getDragLayer());
                 }
-                if (!mCanceled) {
+                if (!mCanceled
+                        && !mStateCallback.hasStates(
+                                STATE_GESTURE_CANCELLED | STATE_HANDLER_INVALIDATED)) {
                     // Launch while Recents transition is still active so WMShell's
                     // RecentsTransitionHandler.merge() receives FLAG_LAUNCH_POP_UP_VIEW_FROM_RECENTS
                     // and hands off the task surface without hiding it.
@@ -4353,11 +4382,15 @@ public abstract class AbsSwipeUpHandler<
             @Override
             public void onAnimationCancel(Animator animation) {
                 super.onAnimationCancel(animation);
+                if (mAviumFreeformPullAnim == animation) {
+                    mAviumFreeformPullAnim = null;
+                }
                 mAviumFreeformPullAnimating = false;
                 mAviumFreeformCommitPending = false;
                 dismissAviumFreeformOverlay(/* immediate= */ true);
             }
         });
+        mAviumFreeformPullAnim = pullAnim;
         pullAnim.start();
         mRunningWindowAnim = new RunningWindowAnim[]{RunningWindowAnim.wrap(pullAnim)};
     }
@@ -4406,7 +4439,7 @@ public abstract class AbsSwipeUpHandler<
         }
 
         final ActivityOptions options = ActivityOptions.makeBasic();
-        options.setLaunchWindowingMode(101);
+        options.setLaunchWindowingMode(WindowConfiguration.WINDOWING_MODE_PINNED_WINDOW_EXT);
 
         try {
             ActivityTaskManager.getService().startActivityFromRecents(taskId, options.toBundle());

@@ -253,6 +253,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
 
     private boolean mBlurBackgroundAtAppLaunch = false;
     @Nullable private SurfaceControl mAppLaunchBlurLayer;
+    @Nullable private RectFSpringAnim mActiveClosingSpringAnim;
 
     private final StartingWindowListener mStartingWindowListener =
             new StartingWindowListener(this);
@@ -1466,7 +1467,16 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         }
     }
 
+    private void endActiveClosingSpringAnim() {
+        RectFSpringAnim springAnim = mActiveClosingSpringAnim;
+        if (springAnim != null) {
+            mActiveClosingSpringAnim = null;
+            springAnim.end();
+        }
+    }
+
     public void onActivityDestroyed() {
+        endActiveClosingSpringAnim();
         cleanupAppLaunchBlurLayer();
         unregisterRemoteAnimations();
         unregisterRemoteTransitions();
@@ -1762,9 +1772,26 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         boolean finalIsAviumLargeFolderTarget = isAviumLargeFolderTarget;
         AviumLargeFolderTransitionHelper finalLargeFolderTransitionHelper =
                 largeFolderTransitionHelper;
+        anim.addAnimatorListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animator) {
+                if (mActiveClosingSpringAnim == anim) {
+                    mActiveClosingSpringAnim = null;
+                }
+                if (finalIsAviumLargeFolderTarget) {
+                    finalLargeFolderTransitionHelper.restoreOnce();
+                }
+            }
+        });
         animation.addListener(new AnimatorListenerAdapter() {
+            private boolean mCancelled = false;
+
             @Override
             public void onAnimationStart(Animator animation) {
+                if (mActiveClosingSpringAnim != null && mActiveClosingSpringAnim != anim) {
+                    endActiveClosingSpringAnim();
+                }
+                mActiveClosingSpringAnim = anim;
                 if (finalIsAviumLargeFolderTarget) {
                     finalLargeFolderTransitionHelper.prepare();
                 }
@@ -1772,13 +1799,27 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             }
 
             @Override
-            public void onAnimationEnd(Animator animation) {
-                // The spring is not a child of the AnimatorSet. End it explicitly when the
-                // remote animation ends so its floating icon/widget is restored before the
-                // system releases the closing window's leash.
+            public void onAnimationCancel(Animator animation) {
+                mCancelled = true;
+                if (mActiveClosingSpringAnim == anim) {
+                    mActiveClosingSpringAnim = null;
+                }
                 anim.end();
                 if (finalIsAviumLargeFolderTarget) {
                     finalLargeFolderTransitionHelper.restoreOnce();
+                }
+            }
+
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (mCancelled) {
+                    if (mActiveClosingSpringAnim == anim) {
+                        mActiveClosingSpringAnim = null;
+                        anim.end();
+                    }
+                    if (finalIsAviumLargeFolderTarget) {
+                        finalLargeFolderTransitionHelper.restoreOnce();
+                    }
                 }
             }
         });
@@ -2087,6 +2128,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                 RemoteAnimationTarget[] wallpaperTargets,
                 RemoteAnimationTarget[] nonAppTargets,
                 LauncherAnimationRunner.AnimationResult result) {
+            endActiveClosingSpringAnim();
             if (mLauncher.isDestroyed()) {
                 AnimatorSet anim = new AnimatorSet();
                 anim.play(getFallbackClosingWindowAnimators(appTargets));
@@ -2119,6 +2161,11 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             TaskViewUtils.createSplitAuxiliarySurfacesAnimator(nonAppTargets, false, null);
             mLauncher.clearForceInvisibleFlag(INVISIBLE_ALL);
             bankAnimState.applyToAnimationResult(result, mLauncher);
+        }
+
+        @Override
+        public void onAnimationCancelled() {
+            endActiveClosingSpringAnim();
         }
     }
 
