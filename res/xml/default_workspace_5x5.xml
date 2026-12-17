@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Copyright (C) 2009 The Android Open Source Project
+     Copyright (C) 2025-2026 The AviumUI Project
 
      Licensed under the Apache License, Version 2.0 (the "License");
      you may not use this file except in compliance with the License.
@@ -14,15 +15,14 @@
      limitations under the License.
 -->
 
-<favorites xmlns:launcher="http://schemas.android.com/apk/res-auto/com.android.launcher3">
+<favorites xmlns:launcher="http://schemas.android.com/apk/res-auto">
 
-    <!-- Hotseat (We use the screen as the position of the item in the hotseat) -->
-    <!-- Dialer, Messaging, [Maps/Music], Browser, Camera -->
+    <!-- Hotseat: Dialer, Messaging, Contacts, Browser (Via), Camera -->
     <resolve
         launcher:container="-101"
         launcher:screen="0"
         launcher:x="0"
-        launcher:y="0" >
+        launcher:y="0">
         <favorite launcher:uri="#Intent;action=android.intent.action.DIAL;end" />
         <favorite launcher:uri="tel:123" />
         <favorite launcher:uri="#Intent;action=android.intent.action.CALL_BUTTON;end" />
@@ -32,67 +32,120 @@
         launcher:container="-101"
         launcher:screen="1"
         launcher:x="1"
-        launcher:y="0" >
+        launcher:y="0">
         <favorite launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_MESSAGING;end" />
         <favorite launcher:uri="sms:" />
         <favorite launcher:uri="smsto:" />
-        <favorite launcher:uri="mms:" />
-        <favorite launcher:uri="mmsto:" />
     </resolve>
 
     <resolve
         launcher:container="-101"
         launcher:screen="2"
         launcher:x="2"
-        launcher:y="0" >
-        <favorite launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_MAPS;end" />
-        <favorite launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_MUSIC;end" />
+        launcher:y="0">
+        <favorite launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_CONTACTS;end" />
     </resolve>
 
     <resolve
         launcher:container="-101"
         launcher:screen="3"
         launcher:x="3"
-        launcher:y="0" >
+        launcher:y="0">
         <favorite
-            launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_BROWSER;end" />
-        <favorite launcher:uri="http://www.example.com/" />
+            launcher:packageName="mark.via"
+            launcher:className="mark.via.Shell" />
+        <favorite launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_BROWSER;end" />
+        <favorite launcher:uri="http://example.com/" />
     </resolve>
 
     <resolve
         launcher:container="-101"
         launcher:screen="4"
         launcher:x="4"
-        launcher:y="0" >
+        launcher:y="0">
         <favorite launcher:uri="#Intent;action=android.media.action.STILL_IMAGE_CAMERA;end" />
         <favorite launcher:uri="#Intent;action=android.intent.action.CAMERA_BUTTON;end" />
     </resolve>
 
-    <!-- Bottom row -->
+    <!-- Screen 0: Avium MoonWidget defaults + core apps -->
+    <appwidget
+        launcher:packageName="org.exthm.moonwidget"
+        launcher:className="org.exthm.moonwidget.TextClockWidgetProvider"
+        launcher:screen="0"
+        launcher:x="0"
+        launcher:y="0"
+        launcher:spanX="4"
+        launcher:spanY="2" />
+
+    <appwidget
+        launcher:packageName="org.exthm.moonwidget"
+        launcher:className="org.exthm.moonwidget.MoonPhaseWidgetProvider"
+        launcher:screen="0"
+        launcher:x="0"
+        launcher:y="2"
+        launcher:spanX="3"
+        launcher:spanY="1" />
+
+    <appwidget
+        launcher:packageName="org.exthm.moonwidget"
+        launcher:className="org.exthm.moonwidget.CharacterWidgetProvider"
+        launcher:screen="0"
+        launcher:x="3"
+        launcher:y="2"
+        launcher:spanX="2"
+        launcher:spanY="1" />
+
+    <appwidget
+        launcher:packageName="org.exthm.moonwidget"
+        launcher:className="org.exthm.moonwidget.CountdownWidgetProvider"
+        launcher:screen="0"
+        launcher:x="0"
+        launcher:y="3"
+        launcher:spanX="3"
+        launcher:spanY="1" />
+
+    <appwidget
+        launcher:packageName="org.exthm.moonwidget"
+        launcher:className="org.exthm.moonwidget.BatteryWidgetProvider"
+        launcher:screen="0"
+        launcher:x="3"
+        launcher:y="3"
+        launcher:spanX="2"
+        launcher:spanY="1" />
+
     <resolve
         launcher:screen="0"
         launcher:x="0"
-        launcher:y="-1" >
-	    <favorite launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_EMAIL;end" />
-	    <favorite launcher:uri="mailto:" />
-
+        launcher:y="4">
+        <favorite launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_GALLERY;end" />
     </resolve>
 
     <resolve
         launcher:screen="0"
         launcher:x="1"
-        launcher:y="-1" >
-	    <favorite launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_GALLERY;end" />
-	    <favorite launcher:uri="#Intent;type=images/*;end" />
-
+        launcher:y="4">
+        <favorite launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_MUSIC;end" />
     </resolve>
 
-    <resolve
+    <favorite
+        launcher:screen="0"
+        launcher:x="2"
+        launcher:y="4"
+        launcher:packageName="com.android.settings"
+        launcher:className="com.android.settings.Settings" />
+
+    <favorite
+        launcher:screen="0"
+        launcher:x="3"
+        launcher:y="4"
+        launcher:packageName="id.avium.aviumnotes"
+        launcher:className="id.avium.aviumnotes.MainActivity" />
+
+    <favorite
         launcher:screen="0"
         launcher:x="4"
-        launcher:y="-1" >
-        <favorite launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_MARKET;end" />
-        <favorite launcher:uri="market://details?id=com.android.launcher" />
-    </resolve>
+        launcher:y="4"
+        launcher:packageName="org.exthm.featuresettings"
+        launcher:className="org.exthm.featuresettings.MainActivity" />
 
 </favorites>
