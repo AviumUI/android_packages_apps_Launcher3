@@ -357,6 +357,7 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
             )
 
         @JvmField val ENABLE_COMPOSITION_TRACING = backedUpItem(COMPOSITION_TRACING_PREF_KEY, false)
+        @JvmField val WORKSPACE_LOCK = backedUpItem("pref_workspace_lock", false)
         @JvmField val TABLET_OVERVIEW_STYLE = backedUpItem("pref_tablet_overview_style", false)
         @JvmField val DOUBLE_TAP_SLEEP = backedUpItem("pref_sleep_gesture", true)
 

@@ -36,4 +36,7 @@
     <string name="avium_folder_action_edit">编辑</string>
     <string name="avium_folder_size_title">文件夹大小</string>
     <string name="avium_folder_size_value">%1$dx%2$d</string>
+    <string name="settings_lock_layout_title">锁定桌面布局</string>
+    <string name="settings_lock_layout_summary_on">已锁定：主屏幕图标和小组件无法添加、移除或拖动</string>
+    <string name="settings_lock_layout_summary_off">允许在主屏幕添加、移除和拖动图标与小组件</string>
 </resources>

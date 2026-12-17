@@ -59,4 +59,7 @@
     <string name="avium_folder_action_edit">Edit</string>
     <string name="avium_folder_size_title">Folder size</string>
     <string name="avium_folder_size_value">%1$dx%2$d</string>
+    <string name="settings_lock_layout_title">Lock layout</string>
+    <string name="settings_lock_layout_summary_on">Icons and widgets can\'t be added, removed, or moved on the home screen</string>
+    <string name="settings_lock_layout_summary_off">Icons and widgets can be added, removed, and moved on the home screen</string>
 </resources>
