@@ -39,4 +39,8 @@
     <string name="settings_lock_layout_title">锁定桌面布局</string>
     <string name="settings_lock_layout_summary_on">已锁定：主屏幕图标和小组件无法添加、移除或拖动</string>
     <string name="settings_lock_layout_summary_off">允许在主屏幕添加、移除和拖动图标与小组件</string>
+    <string name="pref_themed_icons_title">应用抽屉主题图标</string>
+    <string name="pref_themed_icons_summary">在应用抽屉中同步使用主屏幕主题图标风格</string>
+    <string name="desktop_show_labels">显示桌面图标名称</string>
+    <string name="drawer_show_labels">显示抽屉图标名称</string>
 </resources>

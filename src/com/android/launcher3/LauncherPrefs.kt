@@ -357,6 +357,11 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
             )
 
         @JvmField val ENABLE_COMPOSITION_TRACING = backedUpItem(COMPOSITION_TRACING_PREF_KEY, false)
+        @JvmField val ALLAPPS_THEMED_ICONS = backedUpItem("pref_allapps_themed_icons", false)
+        @JvmField val SHOW_DESKTOP_LABELS = backedUpItem("pref_desktop_show_labels", true)
+        @JvmField val SHOW_DRAWER_LABELS = backedUpItem("pref_drawer_show_labels", true)
+        @JvmField val DRAWER_OPEN_KEYBOARD = backedUpItem("pref_drawer_open_keyboard", false)
+        @JvmField val ALLOW_ROTATION = backedUpItem("pref_allowRotation", false)
         @JvmField val WORKSPACE_LOCK = backedUpItem("pref_workspace_lock", false)
         @JvmField val TABLET_OVERVIEW_STYLE = backedUpItem("pref_tablet_overview_style", false)
         @JvmField val DOUBLE_TAP_SLEEP = backedUpItem("pref_sleep_gesture", true)
