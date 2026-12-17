@@ -68,4 +68,6 @@
     <string name="drawer_show_labels">Show icon labels in app drawer</string>
     <string name="drawer_open_keyboard_title">Swipe up to start search</string>
     <string name="drawer_open_keyboard_summary">Always open keyboard when opening the app drawer</string>
+    <string name="allow_rotation_title">Allow home screen rotation</string>
+    <string name="allow_rotation_desc">Rotate home screen when system auto-rotate is enabled</string>
 </resources>

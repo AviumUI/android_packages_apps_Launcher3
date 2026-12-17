@@ -35,4 +35,6 @@
     <string name="drawer_show_labels">顯示抽屜圖示名稱</string>
     <string name="drawer_open_keyboard_title">上滑抽屜自動彈出鍵盤</string>
     <string name="drawer_open_keyboard_summary">開啟應用程式抽屜時自動聚焦搜尋欄並呼出輸入法</string>
+    <string name="allow_rotation_title">允許主螢幕旋轉</string>
+    <string name="allow_rotation_desc">系統開啟自動旋轉時允許桌面橫向顯示</string>
 </resources>

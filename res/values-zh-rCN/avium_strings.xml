@@ -45,4 +45,6 @@
     <string name="drawer_show_labels">显示抽屉图标名称</string>
     <string name="drawer_open_keyboard_title">上滑抽屉自动弹出键盘</string>
     <string name="drawer_open_keyboard_summary">打开应用抽屉时自动聚焦搜索框并呼出输入法</string>
+    <string name="allow_rotation_title">允许主屏幕旋转</string>
+    <string name="allow_rotation_desc">系统开启自动旋转时允许桌面横屏显示</string>
 </resources>
