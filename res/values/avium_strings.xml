@@ -66,4 +66,6 @@
     <string name="pref_themed_icons_summary">Follow home screen themed icons inside the app drawer</string>
     <string name="desktop_show_labels">Show icon labels on home screen</string>
     <string name="drawer_show_labels">Show icon labels in app drawer</string>
+    <string name="drawer_open_keyboard_title">Swipe up to start search</string>
+    <string name="drawer_open_keyboard_summary">Always open keyboard when opening the app drawer</string>
 </resources>

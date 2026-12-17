@@ -33,4 +33,6 @@
     <string name="pref_themed_icons_summary">在應用程式抽屜中同步使用主螢幕主題圖示風格</string>
     <string name="desktop_show_labels">顯示桌面圖示名稱</string>
     <string name="drawer_show_labels">顯示抽屜圖示名稱</string>
+    <string name="drawer_open_keyboard_title">上滑抽屜自動彈出鍵盤</string>
+    <string name="drawer_open_keyboard_summary">開啟應用程式抽屜時自動聚焦搜尋欄並呼出輸入法</string>
 </resources>

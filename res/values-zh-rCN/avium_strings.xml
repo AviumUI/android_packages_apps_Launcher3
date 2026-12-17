@@ -43,4 +43,6 @@
     <string name="pref_themed_icons_summary">在应用抽屉中同步使用主屏幕主题图标风格</string>
     <string name="desktop_show_labels">显示桌面图标名称</string>
     <string name="drawer_show_labels">显示抽屉图标名称</string>
+    <string name="drawer_open_keyboard_title">上滑抽屉自动弹出键盘</string>
+    <string name="drawer_open_keyboard_summary">打开应用抽屉时自动聚焦搜索框并呼出输入法</string>
 </resources>
