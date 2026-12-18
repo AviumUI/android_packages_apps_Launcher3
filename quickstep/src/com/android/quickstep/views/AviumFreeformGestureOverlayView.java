@@ -41,6 +41,7 @@ import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
 
 import com.android.launcher3.R;
+import com.android.launcher3.util.Themes;
 import com.android.launcher3.views.BaseDragLayer;
 
 /**
@@ -66,15 +67,13 @@ public final class AviumFreeformGestureOverlayView extends View {
         COMMITTED
     }
 
-    // Exact WMShell pinned window constants (WindowResizingAlgorithm / TaskWindowSurfaceInfo)
+    // Exact WMShell pinned window constants (WindowResizingAlgorithm / TaskWindowSurfaceInfo:
+    // mIsPinnedWindowSmall defaults to true -> 0.28f, bounds ratio = 16:9)
     private static final float WM_BOUNDARY_GAP_PX = 44f;
-    private static final float WM_PINNED_SCALE_PORT = 0.43f;
-    private static final float WM_PINNED_SCALE_LAND = 0.517f;
+    private static final float WM_PINNED_SCALE_DEFAULT = 0.28f;
+    private static final float WM_POPUP_DEFAULT_RATIO = 16f / 9f;
+    private static final float WM_CRADLE_SCALE_RATIO = 0.94f;
     private static final float WM_HANDOFF_START_SCALE_RATIO = 0.96f;
-
-    // Compact top-right cradle scale while finger is held in ARMED state
-    private static final float CRADLE_WIDTH_RATIO_PORT = 0.28f;
-    private static final float CRADLE_WIDTH_RATIO_LAND = 0.34f;
 
     // Expressive spatial springs
     private static final float APPEAR_STIFFNESS = 580f;
@@ -104,34 +103,37 @@ public final class AviumFreeformGestureOverlayView extends View {
     private final float mRingOffsetPx;
     private final float mRingStrokePx;
     private final float mBorderStrokePx;
-    private final float mSoftHaloExpandPx;
+    private final float mInnerShadowOuterExpandPx;
+    private final float mInnerShadowInnerExpandPx;
     private final float mMagneticLeanMaxPx;
     private final float mAnchorMarginRightPx;
     private final float mAnchorMarginTopPx;
     private final float mMinTopMarginPx;
     private final float mMinRightMarginPx;
 
-    // Neutral frosted-glass palette that harmonizes with any wallpaper/app
-    @ColorInt private final int mGlassFillColor;
-    @ColorInt private final int mGlassBorderColor;
-    @ColorInt private final int mGlassHaloColor;
-    @ColorInt private final int mIconColor;
-    @ColorInt private final int mProgressTrackColor;
-    @ColorInt private final int mProgressArcColor;
+    // Adaptive frosted-glass palette matched to current wallpaper brightness
+    @ColorInt private int mGlassFillColor;
+    @ColorInt private int mGlassBorderColor;
+    @ColorInt private int mInnerShadowOuterColor;
+    @ColorInt private int mInnerShadowInnerColor;
+    @ColorInt private int mIconColor;
+    @ColorInt private int mProgressTrackColor;
+    @ColorInt private int mProgressArcColor;
 
     @Nullable private final Drawable mIconDrawable;
 
     // Pre-allocated drawing objects (zero per-frame allocations)
     private final Paint mFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint mHaloPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint mInnerShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mTrackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mArcPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF mMorphRect = new RectF();
-    private final RectF mHaloRect = new RectF();
+    private final RectF mInnerShadowRect = new RectF();
     private final RectF mBorderRect = new RectF();
     private final RectF mArcRect = new RectF();
     private final RectF mWindowRect = new RectF();
+    private final RectF mFallbackRefRect = new RectF();
 
     private final FloatValueHolder mAppearHolder = new FloatValueHolder(0f);
     private final FloatValueHolder mWrapNearHolder = new FloatValueHolder(0f);
@@ -167,11 +169,12 @@ public final class AviumFreeformGestureOverlayView extends View {
         mDensity = context.getResources().getDisplayMetrics().density;
         mOrbRadiusPx = dp(27f);
         mOrbIconHalfSizePx = dp(11.5f);
-        mWrapPaddingPx = dp(11f);
+        mWrapPaddingPx = dp(10.5f);
         mRingOffsetPx = dp(3f);
         mRingStrokePx = dp(2.2f);
-        mBorderStrokePx = dp(1.25f);
-        mSoftHaloExpandPx = dp(6f);
+        mBorderStrokePx = dp(0.75f);
+        mInnerShadowOuterExpandPx = dp(3.5f);
+        mInnerShadowInnerExpandPx = dp(1.5f);
         mMagneticLeanMaxPx = dp(10f);
         mAnchorMarginRightPx = dp(18f);
         mAnchorMarginTopPx = dp(16f);
@@ -179,13 +182,7 @@ public final class AviumFreeformGestureOverlayView extends View {
         mMinRightMarginPx = dp(20f);
         mWindowCornerRadiusPx = dp(20f);
 
-        // Translucent neutral frosted glass (matches clean smoked-white cradle look)
-        mGlassFillColor = Color.argb(118, 226, 230, 238);
-        mGlassBorderColor = Color.argb(110, 255, 255, 255);
-        mGlassHaloColor = Color.argb(38, 226, 230, 238);
-        mIconColor = Color.argb(242, 255, 255, 255);
-        mProgressTrackColor = Color.argb(56, 255, 255, 255);
-        mProgressArcColor = Color.argb(225, 255, 255, 255);
+        updateMaterialPalette(context);
 
         Drawable rawIcon = ContextCompat.getDrawable(context, R.drawable.ic_select_windows);
         mIconDrawable = rawIcon != null ? rawIcon.mutate() : null;
@@ -197,7 +194,7 @@ public final class AviumFreeformGestureOverlayView extends View {
         setContentDescription(context.getString(R.string.avium_gesture_freeform_hint));
 
         mFillPaint.setStyle(Paint.Style.FILL);
-        mHaloPaint.setStyle(Paint.Style.FILL);
+        mInnerShadowPaint.setStyle(Paint.Style.FILL);
 
         mBorderPaint.setStyle(Paint.Style.STROKE);
         mBorderPaint.setStrokeWidth(mBorderStrokePx);
@@ -258,8 +255,32 @@ public final class AviumFreeformGestureOverlayView extends View {
         }
     }
 
+    private void updateMaterialPalette(@NonNull Context context) {
+        boolean lightWallpaper = Themes.getAttrBoolean(context, R.attr.isWorkspaceDarkText);
+        if (lightWallpaper) {
+            // Milky frosted glass with crisp dark glyph over light wallpapers
+            mGlassFillColor = Color.argb(148, 240, 243, 249);
+            mGlassBorderColor = Color.argb(120, 255, 255, 255);
+            mInnerShadowOuterColor = Color.argb(14, 0, 0, 0);
+            mInnerShadowInnerColor = Color.argb(30, 0, 0, 0);
+            mIconColor = Color.argb(228, 36, 40, 48);
+            mProgressTrackColor = Color.argb(46, 36, 40, 48);
+            mProgressArcColor = Color.argb(198, 36, 40, 48);
+        } else {
+            // Smoked translucent silver-gray frosted glass over dark wallpapers
+            mGlassFillColor = Color.argb(104, 210, 216, 228);
+            mGlassBorderColor = Color.argb(62, 255, 255, 255);
+            mInnerShadowOuterColor = Color.argb(18, 0, 0, 0);
+            mInnerShadowInnerColor = Color.argb(38, 0, 0, 0);
+            mIconColor = Color.argb(242, 255, 255, 255);
+            mProgressTrackColor = Color.argb(54, 255, 255, 255);
+            mProgressArcColor = Color.argb(224, 255, 255, 255);
+        }
+    }
+
     /** Attaches this full-screen overlay into the given {@link BaseDragLayer}. */
     public void attachTo(@NonNull BaseDragLayer<?> dragLayer) {
+        updateMaterialPalette(dragLayer.getContext());
         if (getParent() == dragLayer) {
             updateInsets(dragLayer.getRootWindowInsets());
             return;
@@ -328,34 +349,12 @@ public final class AviumFreeformGestureOverlayView extends View {
 
     /**
      * Computes the compact top-right cradle rectangle where the app window sits snugly inside the
-     * frosted frame while the user holds the gesture in {@link State#ARMED}.
+     * frosted frame while the user holds the gesture in {@link State#ARMED}. Centered directly on
+     * WMShell's exact pinned-window position so releasing causes zero positional jump.
      */
     public void computeTopRightCradleRect(
             @NonNull RectF referenceRect, @NonNull RectF outCradleRect) {
-        int width = getEffectiveWidth();
-        int height = getEffectiveHeight();
-        if (width <= 0 || height <= 0) {
-            outCradleRect.set(referenceRect);
-            return;
-        }
-        boolean isLandscape = width > height;
-        float widthRatio = isLandscape ? CRADLE_WIDTH_RATIO_LAND : CRADLE_WIDTH_RATIO_PORT;
-        float aspect = referenceRect.width() > 1f
-                ? referenceRect.height() / referenceRect.width()
-                : (float) height / Math.max(1, width);
-        float cradleW = width * widthRatio;
-        float cradleH = cradleW * aspect;
-        float maxH = height * (isLandscape ? 0.42f : 0.34f);
-        if (cradleH > maxH && cradleH > 1f) {
-            float ratio = maxH / cradleH;
-            cradleH = maxH;
-            cradleW *= ratio;
-        }
-        float rightMargin = Math.max(dp(26f), mInsetRight + dp(24f));
-        float topMargin = Math.max(dp(44f), mInsetTop + dp(28f));
-        float right = width - rightMargin;
-        float left = Math.max(dp(16f), right - cradleW);
-        outCradleRect.set(left, topMargin, right, topMargin + cradleH);
+        computeScaledPinnedRect(referenceRect, WM_CRADLE_SCALE_RATIO, outCradleRect);
     }
 
     /**
@@ -364,19 +363,32 @@ public final class AviumFreeformGestureOverlayView extends View {
      */
     public void computeTopRightLandingRect(
             @NonNull RectF referenceRect, @NonNull RectF outTargetRect) {
+        computeScaledPinnedRect(referenceRect, WM_HANDOFF_START_SCALE_RATIO, outTargetRect);
+    }
+
+    private void computeScaledPinnedRect(
+            @NonNull RectF referenceRect, float scaleRatio, @NonNull RectF outRect) {
         int width = getEffectiveWidth();
         int height = getEffectiveHeight();
         if (width <= 0 || height <= 0) {
-            outTargetRect.set(referenceRect);
+            outRect.set(referenceRect);
             return;
         }
-        boolean isLandscape = width > height;
-        float pinnedScale = isLandscape ? WM_PINNED_SCALE_LAND : WM_PINNED_SCALE_PORT;
-        float aspect = referenceRect.width() > 1f
-                ? referenceRect.height() / referenceRect.width()
-                : (float) height / Math.max(1, width);
-        float fullW = width * pinnedScale;
-        float fullH = fullW * aspect;
+        boolean useLandscape = !referenceRect.isEmpty()
+                ? referenceRect.width() > referenceRect.height()
+                : width > height;
+        float shortEdge = Math.min(width, height);
+        float fullW;
+        float fullH;
+        if (useLandscape) {
+            // Landscape: WindowResizingAlgorithm.getPopUpViewDefalutBounds -> (short * 16/9, short)
+            fullH = shortEdge * WM_PINNED_SCALE_DEFAULT;
+            fullW = fullH * WM_POPUP_DEFAULT_RATIO;
+        } else {
+            // Portrait: WindowResizingAlgorithm.getPopUpViewDefalutBounds -> (short, short * 16/9)
+            fullW = shortEdge * WM_PINNED_SCALE_DEFAULT;
+            fullH = fullW * WM_POPUP_DEFAULT_RATIO;
+        }
         float availW = Math.max(1f, width - WM_BOUNDARY_GAP_PX);
         float availH = Math.max(1f, height - WM_BOUNDARY_GAP_PX * 2f);
         float fitFactor = Math.min(1f,
@@ -389,11 +401,11 @@ public final class AviumFreeformGestureOverlayView extends View {
         float finalCx = finalRight - fullW * 0.5f;
         float finalCy = finalTop + fullH * 0.5f;
 
-        float handoffW = fullW * WM_HANDOFF_START_SCALE_RATIO;
-        float handoffH = fullH * WM_HANDOFF_START_SCALE_RATIO;
-        outTargetRect.set(
-                finalCx - handoffW * 0.5f, finalCy - handoffH * 0.5f,
-                finalCx + handoffW * 0.5f, finalCy + handoffH * 0.5f);
+        float scaledW = fullW * scaleRatio;
+        float scaledH = fullH * scaleRatio;
+        outRect.set(
+                finalCx - scaledW * 0.5f, finalCy - scaledH * 0.5f,
+                finalCx + scaledW * 0.5f, finalCy + scaledH * 0.5f);
     }
 
     private int getEffectiveWidth() {
@@ -418,7 +430,7 @@ public final class AviumFreeformGestureOverlayView extends View {
             return;
         }
         mWindowRect.set(windowRect);
-        mWindowCornerRadiusPx = Math.max(dp(10f), cornerRadiusPx);
+        mWindowCornerRadiusPx = Math.max(0f, cornerRadiusPx);
         mHasWindowBounds = true;
         if (mState != State.HIDDEN || mMasterAlpha > 0.002f) {
             invalidate();
@@ -446,6 +458,9 @@ public final class AviumFreeformGestureOverlayView extends View {
         mState = nextState;
 
         if (prevState == State.HIDDEN) {
+            if (mMasterAlpha <= 0.01f) {
+                resetSpringsToHidden();
+            }
             animateMasterAlpha(1f, FAST_EFFECTS_MS, false);
         }
 
@@ -453,16 +468,28 @@ public final class AviumFreeformGestureOverlayView extends View {
             boolean justArmed = prevState != State.ARMED;
             if (justArmed) {
                 animateMasterAlpha(1f, FAST_EFFECTS_MS, false);
+                if (!mAppearSpring.isRunning()) {
+                    mAppearSpring.setStartValue(mAppearValue);
+                    mAppearSpring.setStartVelocity(0f);
+                }
                 mAppearSpring.getSpring()
                         .setStiffness(APPEAR_STIFFNESS)
                         .setDampingRatio(APPEAR_DAMPING);
                 mAppearSpring.animateToFinalPosition(1f);
 
+                if (!mWrapNearSpring.isRunning()) {
+                    mWrapNearSpring.setStartValue(mWrapNearValue);
+                    mWrapNearSpring.setStartVelocity(0f);
+                }
                 mWrapNearSpring.getSpring()
                         .setStiffness(WRAP_NEAR_ARM_STIFFNESS)
                         .setDampingRatio(WRAP_NEAR_ARM_DAMPING);
                 mWrapNearSpring.animateToFinalPosition(1f);
 
+                if (!mWrapFarSpring.isRunning()) {
+                    mWrapFarSpring.setStartValue(mWrapFarValue);
+                    mWrapFarSpring.setStartVelocity(0f);
+                }
                 mWrapFarSpring.getSpring()
                         .setStiffness(WRAP_FAR_ARM_STIFFNESS)
                         .setDampingRatio(WRAP_FAR_ARM_DAMPING);
@@ -474,17 +501,29 @@ public final class AviumFreeformGestureOverlayView extends View {
 
         // State.APPROACHING: top-right frosted circle glides in smoothly with finger
         float appearTarget = Math.max(0.30f, smoothstep(0.0f, 0.50f, clamped));
+        if (!mAppearSpring.isRunning()) {
+            mAppearSpring.setStartValue(mAppearValue);
+            mAppearSpring.setStartVelocity(0f);
+        }
         mAppearSpring.getSpring()
                 .setStiffness(APPEAR_STIFFNESS)
                 .setDampingRatio(APPEAR_DAMPING);
         mAppearSpring.animateToFinalPosition(appearTarget);
 
-        if (prevState == State.ARMED) {
+        if (prevState == State.ARMED || mWrapNearValue > 0.002f || mWrapFarValue > 0.002f) {
+            if (!mWrapNearSpring.isRunning()) {
+                mWrapNearSpring.setStartValue(mWrapNearValue);
+                mWrapNearSpring.setStartVelocity(0f);
+            }
             mWrapNearSpring.getSpring()
                     .setStiffness(WRAP_NEAR_DISARM_STIFFNESS)
                     .setDampingRatio(WRAP_NEAR_DISARM_DAMPING);
             mWrapNearSpring.animateToFinalPosition(0f);
 
+            if (!mWrapFarSpring.isRunning()) {
+                mWrapFarSpring.setStartValue(mWrapFarValue);
+                mWrapFarSpring.setStartVelocity(0f);
+            }
             mWrapFarSpring.getSpring()
                     .setStiffness(WRAP_FAR_DISARM_STIFFNESS)
                     .setDampingRatio(WRAP_FAR_DISARM_DAMPING);
@@ -524,7 +563,7 @@ public final class AviumFreeformGestureOverlayView extends View {
             beginReleaseAnimation();
         }
         mWindowRect.set(currentWindowRect);
-        mWindowCornerRadiusPx = Math.max(dp(10f), currentCornerRadiusPx);
+        mWindowCornerRadiusPx = Math.max(0f, currentCornerRadiusPx);
         mHasWindowBounds = true;
         mReleaseProgress = clamp(releaseProgress, 0f, 1f);
         invalidate();
@@ -602,7 +641,7 @@ public final class AviumFreeformGestureOverlayView extends View {
 
         final float effectiveAlpha;
         if (mReleaseMode) {
-            float fadeOut = smoothstep(0.05f, 0.78f, mReleaseProgress);
+            float fadeOut = smoothstep(0.08f, 0.88f, mReleaseProgress);
             effectiveAlpha = mMasterAlpha * (1f - fadeOut);
         } else {
             effectiveAlpha = mMasterAlpha;
@@ -612,7 +651,8 @@ public final class AviumFreeformGestureOverlayView extends View {
         }
 
         if (!mHasWindowBounds) {
-            computeTopRightCradleRect(new RectF(0, 0, width, height), mWindowRect);
+            mFallbackRefRect.set(0f, 0f, width, height);
+            computeTopRightCradleRect(mFallbackRefRect, mWindowRect);
         }
 
         float appearT = mAppearValue;
@@ -636,7 +676,7 @@ public final class AviumFreeformGestureOverlayView extends View {
         float orbCy = orbBaseCy + unitY * mMagneticLeanMaxPx * leanT * (1f - wrapAvg);
 
         float currentPad = mReleaseMode
-                ? lerp(mWrapPaddingPx, dp(2f), mReleaseProgress)
+                ? lerp(mWrapPaddingPx, dp(4f), smoothstep(0f, 1f, mReleaseProgress))
                 : mWrapPaddingPx;
 
         float morphRadius;
@@ -681,21 +721,11 @@ public final class AviumFreeformGestureOverlayView extends View {
         morphRadius = Math.min(
                 morphRadius, Math.min(mMorphRect.width(), mMorphRect.height()) * 0.5f);
 
-        // 1. Subtle soft outer glass halo
-        mHaloRect.set(mMorphRect);
-        mHaloRect.inset(-mSoftHaloExpandPx, -mSoftHaloExpandPx);
-        mHaloPaint.setColor(withAlpha(mGlassHaloColor, effectiveAlpha));
-        canvas.drawRoundRect(
-                mHaloRect,
-                morphRadius + mSoftHaloExpandPx,
-                morphRadius + mSoftHaloExpandPx,
-                mHaloPaint);
-
-        // 2. Main frosted-glass circle / rounded-rect cradle
+        // 1. Clean frosted-glass circle / rounded-rect cradle (no muddy outer halo)
         mFillPaint.setColor(withAlpha(mGlassFillColor, effectiveAlpha));
         canvas.drawRoundRect(mMorphRect, morphRadius, morphRadius, mFillPaint);
 
-        // 3. Delicate luminous glass rim
+        // 2. Ultra-fine luminous glass rim
         mBorderRect.set(mMorphRect);
         mBorderRect.inset(mBorderStrokePx * 0.5f, mBorderStrokePx * 0.5f);
         mBorderPaint.setColor(withAlpha(mGlassBorderColor, effectiveAlpha));
@@ -704,6 +734,34 @@ public final class AviumFreeformGestureOverlayView extends View {
                 Math.max(0f, morphRadius - mBorderStrokePx * 0.5f),
                 Math.max(0f, morphRadius - mBorderStrokePx * 0.5f),
                 mBorderPaint);
+
+        // 3. Soft two-layer inner elevation shadow cradling the miniature app card
+        float innerShadowVis = (mReleaseMode ? 1f : smoothstep(0.25f, 1.0f, wrapAvg))
+                * effectiveAlpha;
+        if (innerShadowVis > 0.01f && !mWindowRect.isEmpty()) {
+            float outerExpand = Math.min(mInnerShadowOuterExpandPx, Math.max(0f, currentPad - dp(1f)));
+            float innerExpand = Math.min(mInnerShadowInnerExpandPx, outerExpand);
+            if (outerExpand > 0.5f) {
+                mInnerShadowRect.set(mWindowRect);
+                mInnerShadowRect.inset(-outerExpand, -outerExpand);
+                mInnerShadowPaint.setColor(withAlpha(mInnerShadowOuterColor, innerShadowVis));
+                canvas.drawRoundRect(
+                        mInnerShadowRect,
+                        mWindowCornerRadiusPx + outerExpand,
+                        mWindowCornerRadiusPx + outerExpand,
+                        mInnerShadowPaint);
+            }
+            if (innerExpand > 0.5f) {
+                mInnerShadowRect.set(mWindowRect);
+                mInnerShadowRect.inset(-innerExpand, -innerExpand);
+                mInnerShadowPaint.setColor(withAlpha(mInnerShadowInnerColor, innerShadowVis));
+                canvas.drawRoundRect(
+                        mInnerShadowRect,
+                        mWindowCornerRadiusPx + innerExpand,
+                        mWindowCornerRadiusPx + innerExpand,
+                        mInnerShadowPaint);
+            }
+        }
 
         // 4. Sweeping progress arc & centered mini-window icon while in circle state;
         //    both fade cleanly out as the circle morphs into the frosted cradle wrapping the app
@@ -773,12 +831,31 @@ public final class AviumFreeformGestureOverlayView extends View {
                 }
                 if (!mCancelled && detachOnEnd && mDetachWhenHidden) {
                     mState = State.HIDDEN;
+                    resetSpringsToHidden();
                     detachFromParent();
                 }
             }
         });
         mAlphaAnimator = animator;
         animator.start();
+    }
+
+    private void resetSpringsToHidden() {
+        mAppearSpring.cancel();
+        mWrapNearSpring.cancel();
+        mWrapFarSpring.cancel();
+        mAppearValue = 0f;
+        mWrapNearValue = 0f;
+        mWrapFarValue = 0f;
+        mAppearHolder.setValue(0f);
+        mWrapNearHolder.setValue(0f);
+        mWrapFarHolder.setValue(0f);
+        mAppearSpring.setStartValue(0f);
+        mAppearSpring.setStartVelocity(0f);
+        mWrapNearSpring.setStartValue(0f);
+        mWrapNearSpring.setStartVelocity(0f);
+        mWrapFarSpring.setStartValue(0f);
+        mWrapFarSpring.setStartVelocity(0f);
     }
 
     private void cancelAllAnimations() {

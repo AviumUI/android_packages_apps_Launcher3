@@ -396,6 +396,11 @@ public class OtherActivityInputConsumer extends ContextWrapper implements InputC
                 if (mInteractionHandler != null) {
                     if (mPassedWindowMoveSlop) {
                         // Move
+                        final float aviumHorizontalDisplacement =
+                                (mNavBarPosition.isLeftEdge() || mNavBarPosition.isRightEdge())
+                                        ? 0f : (mLastPos.x - mDownPos.x);
+                        mInteractionHandler.updateAviumHorizontalDisplacement(
+                                aviumHorizontalDisplacement);
                         mInteractionHandler.updateDisplacement(displacement - mStartDisplacement);
                     }
 
@@ -508,6 +513,10 @@ public class OtherActivityInputConsumer extends ContextWrapper implements InputC
                         : mNavBarPosition.isLeftEdge()
                                 ? -velocityXPxPerMs
                                 : velocityYPxPerMs;
+                final float aviumHorizontalDisplacement =
+                        (mNavBarPosition.isLeftEdge() || mNavBarPosition.isRightEdge())
+                                ? 0f : (mLastPos.x - mDownPos.x);
+                mInteractionHandler.updateAviumHorizontalDisplacement(aviumHorizontalDisplacement);
                 mInteractionHandler.updateDisplacement(getDisplacement(ev) - mStartDisplacement);
                 float totalDx = mLastPos.x - mDownPos.x;
                 float totalDy = mLastPos.y - mDownPos.y;
