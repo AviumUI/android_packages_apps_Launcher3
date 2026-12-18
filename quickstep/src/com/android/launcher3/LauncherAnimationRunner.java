@@ -145,10 +145,10 @@ public class LauncherAnimationRunner extends RemoteAnimationRunnerCompat {
 
         @UiThread
         private void end() {
-            // A merged or cancelled transition no longer owns its window surfaces. Finish the
-            // local animations and their cleanup before notifying the system to release them.
+            // A merged or cancelled transition no longer owns its window surfaces. Cancel local
+            // animations so listeners/cleanup run without jumping leashes to t=1 (fullscreen).
             if (mAnimator != null) {
-                mAnimator.end();
+                mAnimator.cancel();
             }
             finish();
         }
