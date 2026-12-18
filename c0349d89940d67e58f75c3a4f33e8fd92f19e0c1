@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "c293ed8b_3b297963",
+        "filename": "src/com/android/launcher3/util/ItemInfoMatcher.java",
+        "patchSetId": 2
+      },
+      "lineNbr": 57,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T05:30:27Z",
+      "side": 1,
+      "message": "getCloneUserId() 无分身用户时返回 -1，此处未检查 cloneUserId \u003e\u003d 0，会将 UserHandle.ALL (-1) 误判为分身用户。",
+      "revId": "c0349d89940d67e58f75c3a4f33e8fd92f19e0c1",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "a4b79807_fe5f3191",
+        "filename": "src/com/android/launcher3/util/ItemInfoMatcher.java",
+        "patchSetId": 2
+      },
+      "lineNbr": 64,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T05:30:27Z",
+      "side": 1,
+      "message": "该函数被主线程 All Apps 过滤 Predicate 对每个非主用户 AppInfo 重复调用，每次触发 getUserProfiles() + N 次 getUserInfo() 同步 Binder IPC，存在主线程阻塞风险，建议改用 Launcher3 的 UserCache 缓存分身用户信息。",
+      "revId": "c0349d89940d67e58f75c3a4f33e8fd92f19e0c1",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    }
+  ]
+}
