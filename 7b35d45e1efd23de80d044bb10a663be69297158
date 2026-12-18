@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "58c03665_9a7d9d36",
+        "filename": "src/com/android/launcher3/BubbleTextView.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 356,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T05:30:28Z",
+      "side": 1,
+      "message": "`DISPLAY_SEARCH_RESULT` 与下方的 `DISPLAY_SEARCH_RESULT_SMALL` 为应用抽屉搜索结果的横向列表行而非网格图标，应用 `SHOW_DRAWER_LABELS` 会导致关闭抽屉标签后搜索结果无文字且 `onMeasure()` 错误改写 `topPadding`；建议移除这两处的 `mShouldShowLabel \u003d SHOW_DRAWER_LABELS.get(context)` 赋值。",
+      "revId": "7b35d45e1efd23de80d044bb10a663be69297158",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "fc71fdd7_8cadaa95",
+        "filename": "src/com/android/launcher3/folder/FolderIcon.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 706,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T05:30:28Z",
+      "side": 1,
+      "message": "当 `mFolderName \u003d\u003d null` 时 `showLabel` 为 false，`!showLabel` 会强制进入 `if (shouldCenterIcon)` 分支并在上一行无条件调用 `mFolderName.getPaint().getFontMetrics()` 导致 NPE（且 `!showLabel` 时无需计算 `fm`）。建议改为仅在 `if (showLabel)` 时获取 `FontMetrics` 和 `compoundDrawablePadding`。",
+      "revId": "7b35d45e1efd23de80d044bb10a663be69297158",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    }
+  ]
+}
