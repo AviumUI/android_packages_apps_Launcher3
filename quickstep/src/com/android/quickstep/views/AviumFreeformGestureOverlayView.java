@@ -47,10 +47,12 @@ import com.android.launcher3.views.BaseDragLayer;
 /**
  * Full-screen frosted-glass overlay for the swipe-up freeform window gesture.
  *
- * <p>Uses four independent edge springs ({@code left, top, right, bottom}) plus a wrap-state
- * spring so the top-right frosted orb fluidly blooms around the live card on capture, trails as a
- * soft vertical frosted capsule when the card pulls away, and snaps back cleanly to a circle with
- * C1 velocity continuity across every state transition.
+ * <p>Modeled directly on HyperOS SmallWindowCrop: a subtle top-right frosted circular orb scales
+ * from 32dp to 74dp and leans slightly inward as the finger enters the radial proximity field
+ * centered at the top-right corner; upon entering the active radial arc (0.363 * screenH), a
+ * critically-damped spring (damping=0.95, response~0.30s) morphs the orb smoothly into a 12dp
+ * frosted aura wrapping the live finger-following app card right where the card is, and peels back
+ * cleanly to the top-right orb whenever the finger leaves the hotzone.
  */
 public final class AviumFreeformGestureOverlayView extends View {
 
@@ -68,95 +70,89 @@ public final class AviumFreeformGestureOverlayView extends View {
     private static final float WM_CRADLE_SCALE_RATIO = 0.96f;
     private static final float WM_HANDOFF_START_SCALE_RATIO = 0.96f;
 
-    // Orb emergence / dismissal springs
-    private static final float APPEAR_STIFFNESS = 560f;
-    private static final float APPEAR_DAMPING = 0.78f;
-    private static final float DISMISS_STIFFNESS = 720f;
-    private static final float DISMISS_DAMPING = 0.88f;
+    // HyperOS radial hotzone coefficients (SmallWindowCrop.getHoldCoef / getActiveCoef)
+    public static final float RADIAL_HOLD_COEF_PORT = 0.80f;
+    public static final float RADIAL_ACTIVE_COEF_PORT = 0.363f;
+    public static final float RADIAL_HOLD_COEF_LAND = 0.90f;
+    public static final float RADIAL_ACTIVE_COEF_LAND = 0.55f;
 
-    // 4-edge direct springs: top/right lead slightly while left/bottom sweep around organically
-    private static final float EDGE_NEAR_ARM_STIFFNESS = 640f;
-    private static final float EDGE_NEAR_ARM_DAMPING = 0.78f;
-    private static final float EDGE_FAR_ARM_STIFFNESS = 470f;
-    private static final float EDGE_FAR_ARM_DAMPING = 0.74f;
+    // HyperOS SmallWindowCrop dimensions (dp)
+    private static final float CIRCLE_MIN_DIAMETER_DP = 32f;
+    private static final float CIRCLE_MAX_DIAMETER_DP = 74f;
+    private static final float ICON_MIN_SIZE_DP = 10f;
+    private static final float ICON_MAX_SIZE_DP = 20f;
+    private static final float INIT_RIGHT_MARGIN_PORT_DP = 30f;
+    private static final float INIT_TOP_MARGIN_PORT_DP = 30f;
+    private static final float INIT_RIGHT_MARGIN_LAND_DP = 10f;
+    private static final float INIT_TOP_MARGIN_LAND_DP = 10f;
+    private static final float HOLD_STROKE_DP = 12f;
+    private static final float RELEASE_STROKE_DP = 4f;
 
-    private static final float EDGE_NEAR_ORB_STIFFNESS = 460f;
-    private static final float EDGE_NEAR_ORB_DAMPING = 0.78f;
-    private static final float EDGE_FAR_ORB_STIFFNESS = 320f;
-    private static final float EDGE_FAR_ORB_DAMPING = 0.72f;
+    // Spring constants: snappy critically-damped morph so full 4-side wrap settles in ~160ms
+    // (avoiding asymmetric right/bottom lag on brisk entries) and disarms cleanly without lingering.
+    private static final float HOLD_MORPH_STIFFNESS = 920f;
+    private static final float HOLD_MORPH_DAMPING = 0.94f;
+    private static final float HOLD_MORPH_DISARM_STIFFNESS = 1200f;
+    private static final float HOLD_MORPH_DISARM_DAMPING = 0.94f;
+    private static final float ORB_TRACK_STIFFNESS = 620f;
+    private static final float ORB_TRACK_DAMPING = 0.94f;
 
-    private static final float WRAP_ARM_STIFFNESS = 520f;
-    private static final float WRAP_ARM_DAMPING = 0.76f;
-    private static final float WRAP_DISARM_STIFFNESS = 360f;
-    private static final float WRAP_DISARM_DAMPING = 0.74f;
-
-    private static final long FAST_EFFECTS_MS = 150L;
-    private static final PathInterpolator FAST_EFFECTS_INTERPOLATOR =
+    private static final long FAST_ALPHA_MS = 140L;
+    private static final PathInterpolator FAST_ALPHA_INTERPOLATOR =
             new PathInterpolator(0.2f, 0f, 0f, 1f);
 
     private final float mDensity;
-    private final float mOrbRadiusPx;
-    private final float mOrbIconHalfSizePx;
-    private final float mWrapPaddingPx;
+    private final float mCircleMinDiaPx;
+    private final float mCircleMaxDiaPx;
+    private final float mIconMinSizePx;
+    private final float mIconMaxSizePx;
+    private final float mHoldStrokePx;
+    private final float mReleaseStrokePx;
     private final float mBorderStrokePx;
-    private final float mInnerShadowOuterExpandPx;
-    private final float mInnerShadowInnerExpandPx;
-    private final float mMagneticLeanMaxPx;
-    private final float mAnchorMarginRightPx;
-    private final float mAnchorMarginTopPx;
-    private final float mMinTopMarginPx;
-    private final float mMinRightMarginPx;
 
     @ColorInt private int mGlassFillColor;
     @ColorInt private int mGlassBorderColor;
-    @ColorInt private int mInnerShadowOuterColor;
-    @ColorInt private int mInnerShadowInnerColor;
+    @ColorInt private int mGlassOuterRimColor;
     @ColorInt private int mIconColor;
 
     @Nullable private final Drawable mIconDrawable;
 
-    // Pre-allocated drawing objects (zero per-frame allocations)
+    // Pre-allocated drawing objects
     private final Paint mFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint mInnerShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF mMorphRect = new RectF();
-    private final RectF mInnerShadowRect = new RectF();
+    private final Paint mOuterRimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF mDisplayRect = new RectF();
     private final RectF mBorderRect = new RectF();
+    private final RectF mCircleRect = new RectF();
+    private final RectF mTargetCircleRect = new RectF();
+    private final RectF mHoldRect = new RectF();
     private final RectF mWindowRect = new RectF();
 
-    private final FloatValueHolder mAppearHolder = new FloatValueHolder(0f);
-    private final FloatValueHolder mWrapHolder = new FloatValueHolder(0f);
-    private final FloatValueHolder mLeftHolder = new FloatValueHolder(0f);
-    private final FloatValueHolder mTopHolder = new FloatValueHolder(0f);
-    private final FloatValueHolder mRightHolder = new FloatValueHolder(0f);
-    private final FloatValueHolder mBottomHolder = new FloatValueHolder(0f);
+    // Springs for top-right orb position/size and orb<->wrap morph
+    private final FloatValueHolder mOrbCxHolder = new FloatValueHolder(0f);
+    private final FloatValueHolder mOrbCyHolder = new FloatValueHolder(0f);
+    private final FloatValueHolder mOrbDiaHolder = new FloatValueHolder(0f);
+    private final FloatValueHolder mHoldMorphHolder = new FloatValueHolder(0f);
 
-    private final SpringAnimation mAppearSpring;
-    private final SpringAnimation mWrapSpring;
-    private final SpringAnimation mLeftSpring;
-    private final SpringAnimation mTopSpring;
-    private final SpringAnimation mRightSpring;
-    private final SpringAnimation mBottomSpring;
+    private final SpringAnimation mOrbCxSpring;
+    private final SpringAnimation mOrbCySpring;
+    private final SpringAnimation mOrbDiaSpring;
+    private final SpringAnimation mHoldMorphSpring;
 
     @Nullable private ValueAnimator mAlphaAnimator;
+    @Nullable private Runnable mOnHoldMorphUpdateListener;
 
     private int mInsetTop = 0;
     private int mInsetRight = 0;
-    private float mAnchorX = 0f;
-    private float mAnchorY = 0f;
-    private float mSpawnX = 0f;
-    private float mSpawnY = 0f;
 
     private State mState = State.HIDDEN;
     private float mMasterAlpha = 0f;
-    private float mApproachProgress = 0f;
-    private float mAppearValue = 0f;
-    private float mWrapValue = 0f;
-    private float mEdgeLeft = 0f;
-    private float mEdgeTop = 0f;
-    private float mEdgeRight = 0f;
-    private float mEdgeBottom = 0f;
-    private boolean mEdgesInitialized = false;
+    private float mCircleProgress = 0f;
+    private float mOrbCx = 0f;
+    private float mOrbCy = 0f;
+    private float mOrbDia = 0f;
+    private boolean mOrbInitialized = false;
+    private float mHoldMorphProgress = 0f;
     private float mWindowCornerRadiusPx;
     private boolean mHasWindowBounds = false;
     private boolean mDetachWhenHidden = false;
@@ -166,18 +162,14 @@ public final class AviumFreeformGestureOverlayView extends View {
     public AviumFreeformGestureOverlayView(@NonNull Context context) {
         super(context);
         mDensity = context.getResources().getDisplayMetrics().density;
-        mOrbRadiusPx = dp(34f);
-        mOrbIconHalfSizePx = dp(12.5f);
-        mWrapPaddingPx = dp(10f);
+        mCircleMinDiaPx = dp(CIRCLE_MIN_DIAMETER_DP);
+        mCircleMaxDiaPx = dp(CIRCLE_MAX_DIAMETER_DP);
+        mIconMinSizePx = dp(ICON_MIN_SIZE_DP);
+        mIconMaxSizePx = dp(ICON_MAX_SIZE_DP);
+        mHoldStrokePx = dp(HOLD_STROKE_DP);
+        mReleaseStrokePx = dp(RELEASE_STROKE_DP);
         mBorderStrokePx = dp(0.75f);
-        mInnerShadowOuterExpandPx = dp(3.5f);
-        mInnerShadowInnerExpandPx = dp(1.5f);
-        mMagneticLeanMaxPx = dp(16f);
-        mAnchorMarginRightPx = dp(24f);
-        mAnchorMarginTopPx = dp(34f);
-        mMinTopMarginPx = dp(44f);
-        mMinRightMarginPx = dp(24f);
-        mWindowCornerRadiusPx = dp(20f);
+        mWindowCornerRadiusPx = dp(18f);
 
         updateMaterialPalette(context);
 
@@ -191,43 +183,33 @@ public final class AviumFreeformGestureOverlayView extends View {
         setContentDescription(context.getString(R.string.avium_gesture_freeform_hint));
 
         mFillPaint.setStyle(Paint.Style.FILL);
-        mInnerShadowPaint.setStyle(Paint.Style.FILL);
-
         mBorderPaint.setStyle(Paint.Style.STROKE);
         mBorderPaint.setStrokeWidth(mBorderStrokePx);
+        mOuterRimPaint.setStyle(Paint.Style.STROKE);
+        mOuterRimPaint.setStrokeWidth(dp(0.75f));
 
-        mAppearSpring = createSpring(mAppearHolder, APPEAR_STIFFNESS, APPEAR_DAMPING,
+        mOrbCxSpring = createSpring(mOrbCxHolder, ORB_TRACK_STIFFNESS, ORB_TRACK_DAMPING,
+                0.5f, value -> {
+                    mOrbCx = value;
+                    invalidate();
+                });
+        mOrbCySpring = createSpring(mOrbCyHolder, ORB_TRACK_STIFFNESS, ORB_TRACK_DAMPING,
+                0.5f, value -> {
+                    mOrbCy = value;
+                    invalidate();
+                });
+        mOrbDiaSpring = createSpring(mOrbDiaHolder, ORB_TRACK_STIFFNESS, ORB_TRACK_DAMPING,
+                0.5f, value -> {
+                    mOrbDia = value;
+                    invalidate();
+                });
+        mHoldMorphSpring = createSpring(mHoldMorphHolder, HOLD_MORPH_STIFFNESS, HOLD_MORPH_DAMPING,
                 0.002f, value -> {
-                    mAppearValue = value;
-                    if (mState == State.APPROACHING || mState == State.HIDDEN) {
-                        updateEdgeSpringTargets();
+                    mHoldMorphProgress = clamp(value, 0f, 1f);
+                    invalidate();
+                    if (mOnHoldMorphUpdateListener != null) {
+                        mOnHoldMorphUpdateListener.run();
                     }
-                    invalidate();
-                });
-        mWrapSpring = createSpring(mWrapHolder, WRAP_ARM_STIFFNESS, WRAP_ARM_DAMPING,
-                0.002f, value -> {
-                    mWrapValue = value;
-                    invalidate();
-                });
-        mLeftSpring = createSpring(mLeftHolder, EDGE_FAR_ORB_STIFFNESS, EDGE_FAR_ORB_DAMPING,
-                0.5f, value -> {
-                    mEdgeLeft = value;
-                    invalidate();
-                });
-        mTopSpring = createSpring(mTopHolder, EDGE_NEAR_ORB_STIFFNESS, EDGE_NEAR_ORB_DAMPING,
-                0.5f, value -> {
-                    mEdgeTop = value;
-                    invalidate();
-                });
-        mRightSpring = createSpring(mRightHolder, EDGE_NEAR_ORB_STIFFNESS, EDGE_NEAR_ORB_DAMPING,
-                0.5f, value -> {
-                    mEdgeRight = value;
-                    invalidate();
-                });
-        mBottomSpring = createSpring(mBottomHolder, EDGE_FAR_ORB_STIFFNESS, EDGE_FAR_ORB_DAMPING,
-                0.5f, value -> {
-                    mEdgeBottom = value;
-                    invalidate();
                 });
     }
 
@@ -250,19 +232,54 @@ public final class AviumFreeformGestureOverlayView extends View {
         void accept(float value);
     }
 
+    /**
+     * Computes the HyperOS radial progress from the top-right screen corner {@code (screenW, 0)}.
+     * Returns {@code 0} outside the outer hold radius ({@code 0.80 * H} portrait), increases
+     * linearly to {@code 1.0} at the active hotzone arc ({@code 0.363 * H} portrait), and continues
+     * above {@code 1.0} inside the arc.
+     */
+    public static float computeRadialCircleProgress(
+            float touchX, float touchY, float screenW, float screenH) {
+        if (screenW <= 1f || screenH <= 1f) {
+            return 0f;
+        }
+        boolean landscape = screenW > screenH;
+        float dist = (float) Math.hypot(screenW - touchX, touchY);
+        float holdDist = landscape
+                ? screenH * RADIAL_HOLD_COEF_LAND
+                : Math.min(screenH * 0.72f, screenW * 1.15f);
+        float activeDist = landscape
+                ? screenH * RADIAL_ACTIVE_COEF_LAND
+                : Math.min(screenH * 0.32f, screenW * 0.58f);
+        if (holdDist <= activeDist) {
+            return 0f;
+        }
+        return Math.max(0f, (holdDist - dist) / (holdDist - activeDist));
+    }
+
+    public void setOnHoldMorphUpdateListener(@Nullable Runnable listener) {
+        mOnHoldMorphUpdateListener = listener;
+    }
+
+    /** Returns the current [0..1] spring progress between top-right orb (0) and wrapped card (1). */
+    public float getHoldMorphProgress() {
+        return mHoldMorphProgress;
+    }
+
     private void updateMaterialPalette(@NonNull Context context) {
         boolean lightWallpaper = Themes.getAttrBoolean(context, R.attr.isWorkspaceDarkText);
         if (lightWallpaper) {
-            mGlassFillColor = Color.argb(148, 240, 243, 249);
-            mGlassBorderColor = Color.argb(115, 255, 255, 255);
-            mInnerShadowOuterColor = Color.argb(14, 0, 0, 0);
-            mInnerShadowInnerColor = Color.argb(30, 0, 0, 0);
-            mIconColor = Color.argb(228, 36, 40, 48);
+            // Exact HyperOS VIEW_COLOR_LIGHT (#26000000) with subtle dual rim
+            mGlassFillColor = Color.argb(44, 24, 28, 36);
+            mGlassBorderColor = Color.argb(72, 255, 255, 255);
+            mGlassOuterRimColor = Color.argb(30, 12, 16, 24);
+            mIconColor = Color.argb(232, 255, 255, 255);
         } else {
-            mGlassFillColor = Color.argb(104, 210, 216, 228);
-            mGlassBorderColor = Color.argb(56, 255, 255, 255);
-            mInnerShadowOuterColor = Color.argb(18, 0, 0, 0);
-            mInnerShadowInnerColor = Color.argb(38, 0, 0, 0);
+            // Exact HyperOS VIEW_COLOR (#33FFFFFF) frosted glass + subtle dark outer hairline
+            // so the rim stays crisp and symmetrical even over bright white wallpaper regions.
+            mGlassFillColor = Color.argb(64, 255, 255, 255);
+            mGlassBorderColor = Color.argb(92, 255, 255, 255);
+            mGlassOuterRimColor = Color.argb(26, 16, 20, 28);
             mIconColor = Color.argb(242, 255, 255, 255);
         }
     }
@@ -300,21 +317,12 @@ public final class AviumFreeformGestureOverlayView extends View {
         dragLayer.addView(this, lp);
         bringToFront();
         updateInsets(dragLayer.getRootWindowInsets());
-        if (dragLayer.getWidth() > 0 && dragLayer.getHeight() > 0) {
-            updateAnchorMetrics(dragLayer.getWidth(), dragLayer.getHeight());
-        }
     }
 
     @Override
     public WindowInsets onApplyWindowInsets(WindowInsets insets) {
         updateInsets(insets);
         return super.onApplyWindowInsets(insets);
-    }
-
-    @Override
-    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-        super.onSizeChanged(w, h, oldw, oldh);
-        updateAnchorMetrics(w, h);
     }
 
     private void updateInsets(@Nullable WindowInsets insets) {
@@ -329,45 +337,54 @@ public final class AviumFreeformGestureOverlayView extends View {
         if (newTop != mInsetTop || newRight != mInsetRight) {
             mInsetTop = newTop;
             mInsetRight = newRight;
-            if (getWidth() > 0 && getHeight() > 0) {
-                updateAnchorMetrics(getWidth(), getHeight());
+            if (mState != State.HIDDEN) {
                 invalidate();
             }
         }
     }
 
-    private void updateAnchorMetrics(int width, int height) {
+    /** Computes the top-right orb rectangle for the given radial progress {@code circlePer}. */
+    private void computeTargetCircleRect(float circlePer, @NonNull RectF outRect) {
+        int width = getEffectiveWidth();
+        int height = getEffectiveHeight();
         if (width <= 0 || height <= 0) {
+            outRect.setEmpty();
             return;
         }
-        float rightPad = Math.max(mMinRightMarginPx, mInsetRight + mAnchorMarginRightPx);
-        float topPad = Math.max(mMinTopMarginPx, mInsetTop + mAnchorMarginTopPx);
-        mAnchorX = width - rightPad - mOrbRadiusPx;
-        mAnchorY = topPad + mOrbRadiusPx;
-        mSpawnX = width + mOrbRadiusPx * 0.45f;
-        mSpawnY = Math.max(0f, mInsetTop) - mOrbRadiusPx * 0.45f;
+        boolean landscape = width > height;
+        float t = clamp(circlePer, 0f, 1f);
+        float dia = lerp(mCircleMinDiaPx, mCircleMaxDiaPx, t);
+        float rightMargin = dp(landscape ? INIT_RIGHT_MARGIN_LAND_DP : INIT_RIGHT_MARGIN_PORT_DP)
+                + mInsetRight;
+        float topMargin = dp(landscape ? INIT_TOP_MARGIN_LAND_DP : INIT_TOP_MARGIN_PORT_DP)
+                + (landscape ? 0f : mInsetTop);
+
+        // HyperOS SmallWindowCrop.getTargetCircle: diagonal lean = 0.08 * min(W, H) * t
+        float leanMag = Math.min(width, height) * 0.08f * t;
+        float halfW = width * 0.5f;
+        float diag = (float) Math.hypot(halfW, height);
+        float leanX = diag > 1f ? (leanMag * halfW / diag) : 0f;
+        float leanY = diag > 1f ? (leanMag * height / diag) : 0f;
+
+        float right = (width - rightMargin) - leanX;
+        float top = topMargin + leanY;
+        outRect.set(right - dia, top, right, top + dia);
     }
 
     /** Returns the top-right orb anchor X in {@link BaseDragLayer} coordinates. */
     public float getOrbAnchorX() {
-        if (mAnchorX <= 0f) {
-            updateAnchorMetrics(getEffectiveWidth(), getEffectiveHeight());
-        }
-        return mAnchorX;
+        computeTargetCircleRect(1f, mTargetCircleRect);
+        return mTargetCircleRect.centerX();
     }
 
     /** Returns the top-right orb anchor Y in {@link BaseDragLayer} coordinates. */
     public float getOrbAnchorY() {
-        if (mAnchorY <= 0f) {
-            updateAnchorMetrics(getEffectiveWidth(), getEffectiveHeight());
-        }
-        return mAnchorY;
+        computeTargetCircleRect(1f, mTargetCircleRect);
+        return mTargetCircleRect.centerY();
     }
 
     /**
-     * Computes the top-right cradle rectangle using the exact WMShell pinned aspect ratio (16:9)
-     * and handoff origin so the card smoothly morphs proportion during shrink and lands with zero
-     * outer-bounds jump on release.
+     * Computes the top-right cradle rectangle using the exact WMShell pinned aspect ratio (16:9).
      */
     public void computeTopRightCradleRect(
             @NonNull RectF referenceRect, @NonNull RectF outCradleRect) {
@@ -401,7 +418,6 @@ public final class AviumFreeformGestureOverlayView extends View {
                 ? (referenceRect.height() / referenceRect.width())
                 : (height >= width ? WM_POPUP_DEFAULT_RATIO : (1f / WM_POPUP_DEFAULT_RATIO));
 
-        // Exact WMShell 16:9 pinned bounds used for top/left center-compensated start origin
         float wmFullW;
         float wmFullH;
         if (height >= width) {
@@ -451,24 +467,20 @@ public final class AviumFreeformGestureOverlayView extends View {
         mWindowRect.set(windowRect);
         mWindowCornerRadiusPx = Math.max(0f, cornerRadiusPx);
         mHasWindowBounds = true;
-        if (mState == State.ARMED || mState == State.APPROACHING) {
-            updateEdgeSpringTargets();
-        }
         if (mState != State.HIDDEN || mMasterAlpha > 0.002f) {
             invalidate();
         }
     }
 
     /**
-     * Updates the overlay state, emergence progress, and 2D magnetic proximity to the top-right orb.
+     * Updates the overlay state with HyperOS radial circle progress and armed status.
      */
-    public boolean updateGesture(float appearProgress, float proximity, boolean armed) {
+    public boolean updateGesture(float circleProgress, float proximity, boolean armed) {
         if (mState == State.COMMITTED) {
             return false;
         }
-        float clampedAppear = clamp(appearProgress, 0f, 1f);
-        float clampedProximity = clamp(proximity, 0f, 1f);
-        mApproachProgress = clampedProximity;
+        float clampedCircle = clamp(circleProgress, 0f, 1f);
+        mCircleProgress = clampedCircle;
         mDetachWhenHidden = false;
         mReleaseMode = false;
 
@@ -476,102 +488,44 @@ public final class AviumFreeformGestureOverlayView extends View {
         State nextState = armed ? State.ARMED : State.APPROACHING;
         mState = nextState;
 
-        if (mAnchorX <= 0f && mAnchorY <= 0f) {
-            updateAnchorMetrics(getEffectiveWidth(), getEffectiveHeight());
-        }
-
         if (prevState == State.HIDDEN) {
             if (mMasterAlpha <= 0.01f) {
                 resetSpringsToHidden();
             }
-            animateMasterAlpha(1f, FAST_EFFECTS_MS, false);
+            animateMasterAlpha(1f, FAST_ALPHA_MS, false);
         }
 
-        if (!mEdgesInitialized && mAnchorX > 0f) {
-            float initR = mOrbRadiusPx * 0.55f;
-            snapEdgesTo(mSpawnX - initR, mSpawnY - initR, mSpawnX + initR, mSpawnY + initR);
+        computeTargetCircleRect(clampedCircle, mTargetCircleRect);
+        if (!mTargetCircleRect.isEmpty()) {
+            if (!mOrbInitialized) {
+                // Spawn at the exact initial 32dp top-right position
+                RectF initRect = new RectF();
+                computeTargetCircleRect(0f, initRect);
+                snapOrbTo(initRect.centerX(), initRect.centerY(), initRect.width());
+            }
+            animateSpringTo(mOrbCxSpring, mOrbCx, mTargetCircleRect.centerX(),
+                    ORB_TRACK_STIFFNESS, ORB_TRACK_DAMPING);
+            animateSpringTo(mOrbCySpring, mOrbCy, mTargetCircleRect.centerY(),
+                    ORB_TRACK_STIFFNESS, ORB_TRACK_DAMPING);
+            animateSpringTo(mOrbDiaSpring, mOrbDia, mTargetCircleRect.width(),
+                    ORB_TRACK_STIFFNESS, ORB_TRACK_DAMPING);
         }
 
         if (nextState == State.ARMED) {
             boolean justArmed = prevState != State.ARMED;
             if (justArmed) {
-                animateMasterAlpha(1f, FAST_EFFECTS_MS, false);
+                animateMasterAlpha(1f, FAST_ALPHA_MS, false);
             }
-            animateSpringTo(mAppearSpring, mAppearValue, 1f, APPEAR_STIFFNESS, APPEAR_DAMPING);
-            animateSpringTo(mWrapSpring, mWrapValue, 1f, WRAP_ARM_STIFFNESS, WRAP_ARM_DAMPING);
-            updateEdgeSpringTargets();
+            animateSpringTo(mHoldMorphSpring, mHoldMorphProgress, 1f,
+                    HOLD_MORPH_STIFFNESS, HOLD_MORPH_DAMPING);
             invalidate();
             return justArmed;
         }
 
-        float appearTarget = Math.max(0.70f, smoothstep(0.0f, 0.45f, clampedAppear));
-        animateSpringTo(mAppearSpring, mAppearValue, appearTarget, APPEAR_STIFFNESS, APPEAR_DAMPING);
-        animateSpringTo(mWrapSpring, mWrapValue, 0f, WRAP_DISARM_STIFFNESS, WRAP_DISARM_DAMPING);
-        updateEdgeSpringTargets();
+        animateSpringTo(mHoldMorphSpring, mHoldMorphProgress, 0f,
+                HOLD_MORPH_DISARM_STIFFNESS, HOLD_MORPH_DISARM_DAMPING);
         invalidate();
         return false;
-    }
-
-    private void computeCurrentOrbBounds(@NonNull float[] outBounds) {
-        if (mAnchorX <= 0f && mAnchorY <= 0f) {
-            updateAnchorMetrics(getEffectiveWidth(), getEffectiveHeight());
-        }
-        float appearT = clamp(mAppearValue, 0f, 1.15f);
-        float leanT = mReleaseMode ? 0f : smoothstep(0.12f, 1.0f, mApproachProgress);
-        float orbBaseCx = lerp(mSpawnX, mAnchorX, mAppearValue);
-        float orbBaseCy = lerp(mSpawnY, mAnchorY, mAppearValue);
-
-        float dirX = mHasWindowBounds ? (mWindowRect.centerX() - mAnchorX) : -1f;
-        float dirY = mHasWindowBounds ? (mWindowRect.centerY() - mAnchorY) : 1f;
-        float dirLen = (float) Math.hypot(dirX, dirY);
-        float unitX = dirLen > 1f ? dirX / dirLen : -0.707f;
-        float unitY = dirLen > 1f ? dirY / dirLen : 0.707f;
-
-        float appearScale = lerp(0.55f, 1f, appearT);
-        float approachScale = 0.94f + 0.18f * leanT;
-        float orbR = Math.max(dp(12f), mOrbRadiusPx * appearScale * approachScale);
-
-        float cx = orbBaseCx + unitX * mMagneticLeanMaxPx * leanT;
-        float cy = orbBaseCy + unitY * mMagneticLeanMaxPx * leanT;
-        outBounds[0] = cx - orbR;
-        outBounds[1] = cy - orbR;
-        outBounds[2] = cx + orbR;
-        outBounds[3] = cy + orbR;
-        outBounds[4] = cx;
-        outBounds[5] = cy;
-        outBounds[6] = orbR;
-    }
-
-    private final float[] mOrbMetrics = new float[7];
-
-    private void updateEdgeSpringTargets() {
-        if (!mEdgesInitialized || mReleaseMode) {
-            return;
-        }
-        if (mState == State.ARMED && mHasWindowBounds) {
-            float targetL = mWindowRect.left - mWrapPaddingPx;
-            float targetT = mWindowRect.top - mWrapPaddingPx;
-            float targetR = mWindowRect.right + mWrapPaddingPx;
-            float targetB = mWindowRect.bottom + mWrapPaddingPx;
-            animateSpringTo(mLeftSpring, mEdgeLeft, targetL,
-                    EDGE_FAR_ARM_STIFFNESS, EDGE_FAR_ARM_DAMPING);
-            animateSpringTo(mTopSpring, mEdgeTop, targetT,
-                    EDGE_NEAR_ARM_STIFFNESS, EDGE_NEAR_ARM_DAMPING);
-            animateSpringTo(mRightSpring, mEdgeRight, targetR,
-                    EDGE_NEAR_ARM_STIFFNESS, EDGE_NEAR_ARM_DAMPING);
-            animateSpringTo(mBottomSpring, mEdgeBottom, targetB,
-                    EDGE_FAR_ARM_STIFFNESS, EDGE_FAR_ARM_DAMPING);
-        } else {
-            computeCurrentOrbBounds(mOrbMetrics);
-            animateSpringTo(mLeftSpring, mEdgeLeft, mOrbMetrics[0],
-                    EDGE_FAR_ORB_STIFFNESS, EDGE_FAR_ORB_DAMPING);
-            animateSpringTo(mTopSpring, mEdgeTop, mOrbMetrics[1],
-                    EDGE_NEAR_ORB_STIFFNESS, EDGE_NEAR_ORB_DAMPING);
-            animateSpringTo(mRightSpring, mEdgeRight, mOrbMetrics[2],
-                    EDGE_NEAR_ORB_STIFFNESS, EDGE_NEAR_ORB_DAMPING);
-            animateSpringTo(mBottomSpring, mEdgeBottom, mOrbMetrics[3],
-                    EDGE_FAR_ORB_STIFFNESS, EDGE_FAR_ORB_DAMPING);
-        }
     }
 
     private static void animateSpringTo(
@@ -590,27 +544,23 @@ public final class AviumFreeformGestureOverlayView extends View {
         spring.animateToFinalPosition(targetValue);
     }
 
-    private void snapEdgesTo(float left, float top, float right, float bottom) {
-        mLeftSpring.cancel();
-        mTopSpring.cancel();
-        mRightSpring.cancel();
-        mBottomSpring.cancel();
-        mEdgeLeft = left;
-        mEdgeTop = top;
-        mEdgeRight = right;
-        mEdgeBottom = bottom;
-        mLeftHolder.setValue(left);
-        mTopHolder.setValue(top);
-        mRightHolder.setValue(right);
-        mBottomHolder.setValue(bottom);
-        mLeftSpring.setStartValue(left);
-        mTopSpring.setStartValue(top);
-        mRightSpring.setStartValue(right);
-        mBottomSpring.setStartValue(bottom);
-        mEdgesInitialized = true;
+    private void snapOrbTo(float cx, float cy, float dia) {
+        mOrbCxSpring.cancel();
+        mOrbCySpring.cancel();
+        mOrbDiaSpring.cancel();
+        mOrbCx = cx;
+        mOrbCy = cy;
+        mOrbDia = dia;
+        mOrbCxHolder.setValue(cx);
+        mOrbCyHolder.setValue(cy);
+        mOrbDiaHolder.setValue(dia);
+        mOrbCxSpring.setStartValue(cx);
+        mOrbCySpring.setStartValue(cy);
+        mOrbDiaSpring.setStartValue(dia);
+        mOrbInitialized = true;
     }
 
-    /** Begins the synchronized release dissolve as the app window settles into freeform. */
+    /** Begins the synchronized release dissolve as the app window flies into top-right pinned. */
     public void beginReleaseAnimation() {
         mState = State.COMMITTED;
         mDetachWhenHidden = false;
@@ -618,8 +568,7 @@ public final class AviumFreeformGestureOverlayView extends View {
         mReleaseProgress = 0f;
 
         cancelAllAnimations();
-        mAppearValue = 1f;
-        mWrapValue = 1f;
+        mHoldMorphProgress = 1f;
         mMasterAlpha = 1f;
         invalidate();
     }
@@ -646,14 +595,12 @@ public final class AviumFreeformGestureOverlayView extends View {
 
     /**
      * Dismisses the overlay cleanly.
-     *
-     * @param immediate if {@code true}, cancels animations and detaches synchronously
      */
     public void dismiss(boolean immediate) {
         if (immediate) {
             cancelAllAnimations();
             mState = State.HIDDEN;
-            mApproachProgress = 0f;
+            mCircleProgress = 0f;
             resetSpringsToHidden();
             mMasterAlpha = 0f;
             mReleaseMode = false;
@@ -667,13 +614,22 @@ public final class AviumFreeformGestureOverlayView extends View {
             return;
         }
         mState = State.HIDDEN;
-        mApproachProgress = 0f;
         mDetachWhenHidden = true;
 
-        animateSpringTo(mAppearSpring, mAppearValue, 0f, DISMISS_STIFFNESS, DISMISS_DAMPING);
-        animateSpringTo(mWrapSpring, mWrapValue, 0f, WRAP_DISARM_STIFFNESS, WRAP_DISARM_DAMPING);
-        updateEdgeSpringTargets();
-        animateMasterAlpha(0f, FAST_EFFECTS_MS, true);
+        computeTargetCircleRect(0f, mTargetCircleRect);
+        if (mOrbInitialized && !mTargetCircleRect.isEmpty()) {
+            animateSpringTo(mOrbCxSpring, mOrbCx, mTargetCircleRect.centerX(),
+                    ORB_TRACK_STIFFNESS, ORB_TRACK_DAMPING);
+            animateSpringTo(mOrbCySpring, mOrbCy, mTargetCircleRect.centerY(),
+                    ORB_TRACK_STIFFNESS, ORB_TRACK_DAMPING);
+            animateSpringTo(mOrbDiaSpring, mOrbDia, mTargetCircleRect.width(),
+                    ORB_TRACK_STIFFNESS, ORB_TRACK_DAMPING);
+        }
+        animateSpringTo(mHoldMorphSpring, mHoldMorphProgress, 0f,
+                HOLD_MORPH_DISARM_STIFFNESS, HOLD_MORPH_DISARM_DAMPING);
+        // Keep mCircleProgress intact while mMasterAlpha fades smoothly to 0 so the orb
+        // dissolves over FAST_ALPHA_MS instead of popping invisible on the first frame.
+        animateMasterAlpha(0f, FAST_ALPHA_MS, true);
     }
 
     @NonNull
@@ -688,127 +644,118 @@ public final class AviumFreeformGestureOverlayView extends View {
         if (width <= 0 || height <= 0 || mMasterAlpha <= 0.002f) {
             return;
         }
-        if (mAnchorX <= 0f && mAnchorY <= 0f) {
-            updateAnchorMetrics(width, height);
-        }
 
+        // HyperOS circleAlpha ramps 0 -> 1 over circlePer [0, 0.2], stays 1 in HOLD
+        final float orbAlpha = clamp(mCircleProgress / 0.20f, 0f, 1f);
+        final float morphT = clamp(mHoldMorphProgress, 0f, 1f);
         final float effectiveAlpha;
         if (mReleaseMode) {
-            float fadeOut = smoothstep(0.06f, 0.86f, mReleaseProgress);
+            float fadeOut = smoothstep(0.05f, 0.65f, mReleaseProgress);
             effectiveAlpha = mMasterAlpha * (1f - fadeOut);
         } else {
-            effectiveAlpha = mMasterAlpha;
+            effectiveAlpha = mMasterAlpha * Math.max(orbAlpha, morphT);
         }
         if (effectiveAlpha <= 0.002f) {
             return;
         }
 
-        final float wrapT = clamp(mWrapValue, 0f, 1f);
-        final float currentPad = mReleaseMode
-                ? lerp(mWrapPaddingPx, dp(4f), smoothstep(0f, 1f, mReleaseProgress))
-                : mWrapPaddingPx;
+        final float currentStroke = mReleaseMode
+                ? lerp(mHoldStrokePx, mReleaseStrokePx, smoothstep(0f, 0.85f, mReleaseProgress))
+                : mHoldStrokePx;
 
-        float morphRadius;
-        if (mReleaseMode) {
-            mMorphRect.set(
-                    mWindowRect.left - currentPad,
-                    mWindowRect.top - currentPad,
-                    mWindowRect.right + currentPad,
-                    mWindowRect.bottom + currentPad);
-            morphRadius = mWindowCornerRadiusPx + currentPad;
+        float displayRadius;
+        if (mReleaseMode && mHasWindowBounds && !mWindowRect.isEmpty()) {
+            mDisplayRect.set(
+                    mWindowRect.left - currentStroke,
+                    mWindowRect.top - currentStroke,
+                    mWindowRect.right + currentStroke,
+                    mWindowRect.bottom + currentStroke);
+            displayRadius = mWindowCornerRadiusPx + currentStroke;
         } else {
-            if (!mEdgesInitialized) {
-                computeCurrentOrbBounds(mOrbMetrics);
-                snapEdgesTo(mOrbMetrics[0], mOrbMetrics[1], mOrbMetrics[2], mOrbMetrics[3]);
+            if (!mOrbInitialized) {
+                computeTargetCircleRect(mCircleProgress, mTargetCircleRect);
+                if (mTargetCircleRect.isEmpty()) {
+                    return;
+                }
+                snapOrbTo(mTargetCircleRect.centerX(), mTargetCircleRect.centerY(),
+                        mTargetCircleRect.width());
             }
-            float morphL = mEdgeLeft;
-            float morphT = mEdgeTop;
-            float morphR = mEdgeRight;
-            float morphB = mEdgeBottom;
-            float minSpan = dp(20f);
-            if (morphR - morphL < minSpan) {
-                float mid = (morphL + morphR) * 0.5f;
-                morphL = mid - minSpan * 0.5f;
-                morphR = mid + minSpan * 0.5f;
-            }
-            if (morphB - morphT < minSpan) {
-                float mid = (morphT + morphB) * 0.5f;
-                morphT = mid - minSpan * 0.5f;
-                morphB = mid + minSpan * 0.5f;
-            }
-            mMorphRect.set(morphL, morphT, morphR, morphB);
+            float halfDia = Math.max(dp(12f), mOrbDia * 0.5f);
+            mCircleRect.set(
+                    mOrbCx - halfDia, mOrbCy - halfDia,
+                    mOrbCx + halfDia, mOrbCy + halfDia);
 
-            float fullPillRadius = Math.min(mMorphRect.width(), mMorphRect.height()) * 0.5f;
-            float targetRadius = mWindowCornerRadiusPx + currentPad;
-            float sharpenT = smoothstep(0.55f, 1.0f, wrapT);
-            morphRadius = lerp(fullPillRadius, targetRadius, sharpenT);
+            boolean farDisarm = mState != State.ARMED && mHasWindowBounds && !mWindowRect.isEmpty()
+                    && Math.hypot(
+                            mWindowRect.centerX() - mCircleRect.centerX(),
+                            mWindowRect.centerY() - mCircleRect.centerY()) > width * 0.38f;
+            if (mHasWindowBounds && !mWindowRect.isEmpty() && morphT > 0.001f && !farDisarm) {
+                mHoldRect.set(
+                        mWindowRect.left - currentStroke,
+                        mWindowRect.top - currentStroke,
+                        mWindowRect.right + currentStroke,
+                        mWindowRect.bottom + currentStroke);
+                // Exact HyperOS SmallWindowCrop.getDisplayRect: direct mix(mCircleRect, mHoldRect, mChangeProgress)
+                mDisplayRect.set(
+                        lerp(mCircleRect.left, mHoldRect.left, morphT),
+                        lerp(mCircleRect.top, mHoldRect.top, morphT),
+                        lerp(mCircleRect.right, mHoldRect.right, morphT),
+                        lerp(mCircleRect.bottom, mHoldRect.bottom, morphT));
+                float circleRadius = mCircleRect.width() * 0.5f;
+                float holdRadius = mWindowCornerRadiusPx + currentStroke;
+                displayRadius = lerp(circleRadius, holdRadius, morphT);
+            } else {
+                mDisplayRect.set(mCircleRect);
+                displayRadius = mCircleRect.width() * 0.5f;
+            }
         }
-        morphRadius = Math.min(
-                morphRadius, Math.min(mMorphRect.width(), mMorphRect.height()) * 0.5f);
+        displayRadius = Math.min(
+                displayRadius, Math.min(mDisplayRect.width(), mDisplayRect.height()) * 0.5f);
 
-        // 1. Clean frosted-glass circle / liquid capsule / rounded-rect cradle
+        // 1. Clean HyperOS frosted translucent circle / glowing wrap frame
         mFillPaint.setColor(withAlpha(mGlassFillColor, effectiveAlpha));
-        canvas.drawRoundRect(mMorphRect, morphRadius, morphRadius, mFillPaint);
+        canvas.drawRoundRect(mDisplayRect, displayRadius, displayRadius, mFillPaint);
 
-        // 2. Ultra-fine luminous glass rim
-        mBorderRect.set(mMorphRect);
+        // 2. Dual-stroke glass rim: ultra-subtle dark outer hairline for bright white wallpapers
+        //    + crisp luminous inner rim so all 4 sides read symmetrically on any background.
+        mBorderRect.set(mDisplayRect);
+        mBorderRect.inset(-mOuterRimPaint.getStrokeWidth() * 0.5f,
+                -mOuterRimPaint.getStrokeWidth() * 0.5f);
+        mOuterRimPaint.setColor(withAlpha(mGlassOuterRimColor, effectiveAlpha));
+        canvas.drawRoundRect(
+                mBorderRect,
+                displayRadius + mOuterRimPaint.getStrokeWidth() * 0.5f,
+                displayRadius + mOuterRimPaint.getStrokeWidth() * 0.5f,
+                mOuterRimPaint);
+
+        mBorderRect.set(mDisplayRect);
         mBorderRect.inset(mBorderStrokePx * 0.5f, mBorderStrokePx * 0.5f);
         mBorderPaint.setColor(withAlpha(mGlassBorderColor, effectiveAlpha));
         canvas.drawRoundRect(
                 mBorderRect,
-                Math.max(0f, morphRadius - mBorderStrokePx * 0.5f),
-                Math.max(0f, morphRadius - mBorderStrokePx * 0.5f),
+                Math.max(0f, displayRadius - mBorderStrokePx * 0.5f),
+                Math.max(0f, displayRadius - mBorderStrokePx * 0.5f),
                 mBorderPaint);
 
-        // 3. Soft two-layer inner elevation shadow cradling the miniature app card
-        float innerShadowVis = (mReleaseMode ? 1f : smoothstep(0.40f, 1.0f, wrapT))
-                * effectiveAlpha;
-        if (innerShadowVis > 0.01f && mHasWindowBounds && !mWindowRect.isEmpty()) {
-            float outerExpand = Math.min(
-                    mInnerShadowOuterExpandPx, Math.max(0f, currentPad - dp(1f)));
-            float innerExpand = Math.min(mInnerShadowInnerExpandPx, outerExpand);
-            if (outerExpand > 0.5f) {
-                mInnerShadowRect.set(mWindowRect);
-                mInnerShadowRect.inset(-outerExpand, -outerExpand);
-                mInnerShadowPaint.setColor(withAlpha(mInnerShadowOuterColor, innerShadowVis));
-                canvas.drawRoundRect(
-                        mInnerShadowRect,
-                        mWindowCornerRadiusPx + outerExpand,
-                        mWindowCornerRadiusPx + outerExpand,
-                        mInnerShadowPaint);
-            }
-            if (innerExpand > 0.5f) {
-                mInnerShadowRect.set(mWindowRect);
-                mInnerShadowRect.inset(-innerExpand, -innerExpand);
-                mInnerShadowPaint.setColor(withAlpha(mInnerShadowInnerColor, innerShadowVis));
-                canvas.drawRoundRect(
-                        mInnerShadowRect,
-                        mWindowCornerRadiusPx + innerExpand,
-                        mWindowCornerRadiusPx + innerExpand,
-                        mInnerShadowPaint);
-            }
-        }
-
-        // 4. Clean centered mini-window icon while in orb state; fades out swiftly as the
-        //    orb elongates into a vertical frosted capsule and returns cleanly on retract.
-        float iconVis = (1f - smoothstep(0.05f, 0.34f, wrapT)) * effectiveAlpha;
-        if (!mReleaseMode && iconVis > 0.01f && mIconDrawable != null) {
-            float appearScale = lerp(0.55f, 1f, clamp(mAppearValue, 0f, 1.12f));
-            float leanT = smoothstep(0.12f, 1.0f, mApproachProgress);
-            float iconScale = appearScale * (1f + 0.08f * leanT) * (1f - 0.16f * wrapT);
-            int half = Math.max(1, Math.round(mOrbIconHalfSizePx * iconScale));
-            float iconCx = mMorphRect.centerX();
-            float iconCy = mMorphRect.centerY();
-
-            canvas.save();
-            canvas.translate(iconCx, iconCy);
-            if (leanT > 0.01f) {
-                canvas.rotate(-5f * leanT * (1f - wrapT));
-            }
-            mIconDrawable.setTint(withAlpha(mIconColor, iconVis));
-            mIconDrawable.setBounds(-half, -half, half, half);
+        // 3. Centered mini-window icon inside the orb; fades out smoothly over morphT [0..0.5]
+        //    just like HyperOS mix(mCircleIconAlpha, -1f, mChangeProgress)
+        float iconAlpha = clamp(lerp(orbAlpha, -1f, morphT), 0f, 1f) * mMasterAlpha;
+        if (!mReleaseMode && iconAlpha > 0.01f && mIconDrawable != null) {
+            float diaPer = clamp(
+                    (mOrbDia - mCircleMinDiaPx) / Math.max(1f, mCircleMaxDiaPx - mCircleMinDiaPx),
+                    0f, 1f);
+            float baseIconSize = lerp(mIconMinSizePx, mIconMaxSizePx, diaPer);
+            float iconSize = baseIconSize * (1f - morphT);
+            float iconCx = mDisplayRect.centerX();
+            float iconCy = mDisplayRect.centerY();
+            int half = Math.max(1, Math.round(iconSize * 0.5f));
+            mIconDrawable.setTint(withAlpha(mIconColor, iconAlpha));
+            mIconDrawable.setBounds(
+                    Math.round(iconCx) - half,
+                    Math.round(iconCy) - half,
+                    Math.round(iconCx) + half,
+                    Math.round(iconCy) + half);
             mIconDrawable.draw(canvas);
-            canvas.restore();
         }
     }
 
@@ -828,7 +775,7 @@ public final class AviumFreeformGestureOverlayView extends View {
         }
         ValueAnimator animator = ValueAnimator.ofFloat(startAlpha, targetAlpha);
         animator.setDuration(durationMs);
-        animator.setInterpolator(FAST_EFFECTS_INTERPOLATOR);
+        animator.setInterpolator(FAST_ALPHA_INTERPOLATOR);
         animator.addUpdateListener(a -> {
             mMasterAlpha = (float) a.getAnimatedValue();
             invalidate();
@@ -848,6 +795,7 @@ public final class AviumFreeformGestureOverlayView extends View {
                 }
                 if (!mCancelled && detachOnEnd && mDetachWhenHidden) {
                     mState = State.HIDDEN;
+                    mCircleProgress = 0f;
                     resetSpringsToHidden();
                     detachFromParent();
                 }
@@ -858,30 +806,22 @@ public final class AviumFreeformGestureOverlayView extends View {
     }
 
     private void resetSpringsToHidden() {
-        mAppearSpring.cancel();
-        mWrapSpring.cancel();
-        mLeftSpring.cancel();
-        mTopSpring.cancel();
-        mRightSpring.cancel();
-        mBottomSpring.cancel();
-        mAppearValue = 0f;
-        mWrapValue = 0f;
-        mAppearHolder.setValue(0f);
-        mWrapHolder.setValue(0f);
-        mAppearSpring.setStartValue(0f);
-        mAppearSpring.setStartVelocity(0f);
-        mWrapSpring.setStartValue(0f);
-        mWrapSpring.setStartVelocity(0f);
-        mEdgesInitialized = false;
+        mOrbCxSpring.cancel();
+        mOrbCySpring.cancel();
+        mOrbDiaSpring.cancel();
+        mHoldMorphSpring.cancel();
+        mOrbInitialized = false;
+        mHoldMorphProgress = 0f;
+        mHoldMorphHolder.setValue(0f);
+        mHoldMorphSpring.setStartValue(0f);
+        mHoldMorphSpring.setStartVelocity(0f);
     }
 
     private void cancelAllAnimations() {
-        mAppearSpring.cancel();
-        mWrapSpring.cancel();
-        mLeftSpring.cancel();
-        mTopSpring.cancel();
-        mRightSpring.cancel();
-        mBottomSpring.cancel();
+        mOrbCxSpring.cancel();
+        mOrbCySpring.cancel();
+        mOrbDiaSpring.cancel();
+        mHoldMorphSpring.cancel();
         if (mAlphaAnimator != null) {
             mAlphaAnimator.cancel();
             mAlphaAnimator = null;
@@ -914,7 +854,7 @@ public final class AviumFreeformGestureOverlayView extends View {
     }
 
     private static float smoothstep(float edge0, float edge1, float x) {
-        if (edge1 <= edge0) {
+        if (Math.abs(edge1 - edge0) < 1e-6f) {
             return x >= edge1 ? 1f : 0f;
         }
         float t = clamp((x - edge0) / (edge1 - edge0), 0f, 1f);
