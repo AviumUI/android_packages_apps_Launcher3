@@ -1,0 +1,89 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "fa0cfed8_9b095081",
+        "filename": "quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T07:42:25Z",
+      "side": 1,
+      "message": "本提交堆叠在未基于 `#500572` 的 `#500587` 之上，与 `los23.2` HEAD 中的 `#500572` 存在合并冲突并丢失其多项防回归修复。请先 rebase 到 `#500572` 之上并保留相关守卫。",
+      "revId": "b07338d4ae7afd94aebacbd121a3bf893e10d490",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "6c3ea57b_324d9b8f",
+        "filename": "quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 1248,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T07:42:25Z",
+      "side": 1,
+      "message": "此处与 `computeAviumRadialCircleProgress()` 直接使用原始触控坐标 `mAviumTouchX`/`mAviumTouchY` 与 `mDp` 尺寸计算，且缺失 `#500572` 的 `isAviumRotationMismatched()` 拦截。在横屏应用（2400x1080）叠竖屏锁定 Launcher（1080x2400）时，底部起滑即满足 `upPer \u003e 0.40` 缩卡，居中上滑即可使 `radialPer \u003e\u003d 1.0` 直接误触发小窗；侧边导航栏横屏同样会误判。请恢复 `isAviumRotationMismatched()` 拦截并处理旋转坐标系。",
+      "revId": "b07338d4ae7afd94aebacbd121a3bf893e10d490",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "e0181a97_a5de651a",
+        "filename": "quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 2575,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T07:42:25Z",
+      "side": 1,
+      "message": "`onRecentsAnimationCanceled()` 仍未设置 `mCanceled \u003d true`，也未保存并在 `setStateOnUiThread(STATE_GESTURE_CANCELLED | STATE_HANDLER_INVALIDATED)` 之前取消 `mAviumFreeformPullAnim`；同时 `pullAnim` 的预启动分支和 `onAnimationSuccess()` 均未检查 `!mStateCallback.hasStates(STATE_GESTURE_CANCELLED | STATE_HANDLER_INVALIDATED)`，外部取消时 `end()` 仍会触发 `launchAviumFreeformOnce()` 误启小窗。请恢复 `#500572` 的完整取消防护。",
+      "revId": "b07338d4ae7afd94aebacbd121a3bf893e10d490",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "19b8c511_6607bab2",
+        "filename": "quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 2579,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T07:42:25Z",
+      "side": 1,
+      "message": "此处无条件将 `mRecentsView.setAlpha(0f)`，但恢复 `setAlpha(1f)` 仅在第 2583 行的 `mContainer instanceof QuickstepLauncher` 分支中执行；对于非 `QuickstepLauncher` 容器（如第三方桌面 `RecentsActivity`），`else` 分支调用 `dismissAviumFreeformOverlay(true)` -\u003e `restoreAviumDockVisuals()` 仍会在 `mAviumFreeformLaunched \u003d\u003d true` 时保持 `alpha\u003d0f`，导致 `RecentsView` 永久不可见。建议仅在 `QuickstepLauncher` 分支前置 `setAlpha(0f)` 或在 `else` 分支恢复 `setAlpha(1f)`。",
+      "revId": "b07338d4ae7afd94aebacbd121a3bf893e10d490",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "5e931ab4_bffbae5e",
+        "filename": "quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 3046,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T07:42:25Z",
+      "side": 1,
+      "message": "`triggerAviumFreeform` 以及前序触控/悬浮入口均未拦截活跃分屏多目标（`mRemoteTargetHandles !\u003d null \u0026\u0026 mRemoteTargetHandles.length \u003e 1`），此处也未检查 `!mIsSwipeForSplit`，导致分屏上滑时副屏 surface 被空事务冻结且可能误触发单任务小窗。建议统一通过 `#500572` 的 `isAviumFreeformGestureBlocked()` 进行拦截。",
+      "revId": "b07338d4ae7afd94aebacbd121a3bf893e10d490",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    }
+  ]
+}
