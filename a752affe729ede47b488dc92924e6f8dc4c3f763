@@ -1,0 +1,89 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "7a03cb9f_85e974a8",
+        "filename": "quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T07:42:25Z",
+      "side": 1,
+      "message": "本提交基于 `#500476` 而非已在 HEAD 中的 `#500572` 分叉，导致直接合并冲突并回退了 `#500572` 的旋转不匹配拦截、分屏多目标拦截、外部取消 `pullAnim` 防护及 `WINDOWING_MODE_PINNED_WINDOW_EXT` 等修复，请先 rebase 到 `#500572` 之上。",
+      "revId": "a752affe729ede47b488dc92924e6f8dc4c3f763",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "908125a1_00b7cce2",
+        "filename": "quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 1197,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T07:42:25Z",
+      "side": 1,
+      "message": "丢失了 `#500572` 的 `isAviumRotationMismatched()` 拦截，且直接使用原始屏幕坐标 `mAviumTouchX`/`mAviumTouchY` 与竖屏锁定 Launcher 的 `mDp` 宽高做归一化判断；在横屏应用叠竖屏 Launcher 或侧边导航栏横屏场景下会因坐标系方向错配导致正常上滑直接误触小窗。请恢复 `isAviumRotationMismatched()` 及旋转/侧边导航栏防护。",
+      "revId": "a752affe729ede47b488dc92924e6f8dc4c3f763",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "77f50537_de7100cc",
+        "filename": "quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 1423,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T07:42:25Z",
+      "side": 1,
+      "message": "丢失了 `#500572` 对活跃分屏多目标（`mRemoteTargetHandles !\u003d null \u0026\u0026 mRemoteTargetHandles.length \u003e 1`）的拦截（活跃分屏时 `mIsSwipeForSplit` 为 false）。分屏上滑进入 `unifiedCardOverride` 时仅更新 `mRemoteTargetHandles[0]`，会导致第二分屏任务画面冻结并允许错误拉起单任务小窗。请在 `isAviumFreeformGestureBlocked()` 统一拦截并在入口与 `handleNormalGestureEnd` 复用。",
+      "revId": "a752affe729ede47b488dc92924e6f8dc4c3f763",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "cd2eccb8_80439e60",
+        "filename": "quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 4705,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T07:42:25Z",
+      "side": 1,
+      "message": "丢失了 `#500572` 在 `onRecentsAnimationCanceled()` 中设置 `mCanceled \u003d true`、持有并取消 `mAviumFreeformPullAnim` 以及校验 `!mStateCallback.hasStates(STATE_GESTURE_CANCELLED | STATE_HANDLER_INVALIDATED)` 的修复。外部取消时会通过 `STATE_HANDLER_INVALIDATED` 对 `mRunningWindowAnim` 调用 `end()` 而非 `cancel()`，导致此处的预启动分支及 `onAnimationSuccess()` 仍误调用 `launchAviumFreeformOnce()`。",
+      "revId": "a752affe729ede47b488dc92924e6f8dc4c3f763",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "b3ed5ea9_87edd081",
+        "filename": "quickstep/src/com/android/quickstep/views/AviumFreeformGestureOverlayView.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 389,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T07:42:25Z",
+      "side": 1,
+      "message": "此处回退为仅根据 overlay 自身 `height \u003e\u003d width` 决定横竖屏小窗尺寸，丢失了 `#500572` 结合 `referenceRect` 宽高比与 `shortEdge` 计算的修复，请 rebase `#500572` 时一并保留。",
+      "revId": "a752affe729ede47b488dc92924e6f8dc4c3f763",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    }
+  ]
+}
