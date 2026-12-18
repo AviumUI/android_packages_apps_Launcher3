@@ -1,0 +1,140 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "f6d51d08_9dd08c67",
+        "filename": "quickstep/src/com/android/quickstep/TaskShortcutFactory.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 487,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T05:30:28Z",
+      "side": 1,
+      "message": "应传入 task.key.userId 而非 UserHandle.USER_CURRENT，否则在最近任务强停工作资料/私密空间/分身应用时会误杀主用户同名应用。",
+      "revId": "7d092b0e16ac32a740cc7ad935d7c6da5dde40e0",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "317b45c2_df345565",
+        "filename": "src/org/avium/launcher/AppIndexController.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 178,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T05:30:28Z",
+      "side": 1,
+      "message": "mLetters/mAppsMap 初始为 null，若 loadApps() 因 getAppsView()\u003d\u003dnull 提前返回将触发 NPE；此外 onAppsChanged() 未重置或裁剪 mSelectedLetterIndex，列表缩小时第 190 行 mLetters.get() 会抛出 IndexOutOfBoundsException。",
+      "revId": "7d092b0e16ac32a740cc7ad935d7c6da5dde40e0",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "c731ea0e_0d6468d5",
+        "filename": "src/org/avium/launcher/AppIndexOverlay.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 134,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T05:30:28Z",
+      "side": 1,
+      "message": "onLayout() 在 selectedIndex \u003e\u003d 0 时调用 updateLetterIndicatorPosition()，而此处无条件执行 setLayoutParams() 触发 requestLayout()，导致浮层可见期间陷入无限重布局循环；应仅在参数实际变化时更新。",
+      "revId": "7d092b0e16ac32a740cc7ad935d7c6da5dde40e0",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "85f63bef_7555f1c1",
+        "filename": "src/org/avium/launcher/anim/OverlayAnimator.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 57,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T05:30:28Z",
+      "side": 1,
+      "message": "onAnimationEnd() 未判断动画是否被 cancel() 取消，在 180ms 淡出期间快速重新打开浮层时，旧动画取消回调会立即将 overlay 置回 View.GONE，建议参考 WorkspaceAnimator 记录 cancelled 标志。",
+      "revId": "7d092b0e16ac32a740cc7ad935d7c6da5dde40e0",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "ab90efd7_27d53d62",
+        "filename": "src/org/avium/launcher/anim/WorkspaceAnimator.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 138,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T05:30:28Z",
+      "side": 1,
+      "message": "直接覆写 depthController.stateDepth 并在重置时清零，会与 LauncherState 及文件夹景深通道冲突；且位于 src/ 下直接 import quickstep/src 的 QuickstepLauncher/DepthController 破坏分层。",
+      "revId": "7d092b0e16ac32a740cc7ad935d7c6da5dde40e0",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "959924da_d498779a",
+        "filename": "src/org/avium/launcher/data/AppCategorizer.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 44,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T05:30:28Z",
+      "side": 1,
+      "message": "ItemInfo.title 可为 null，第 44、50 行直接调用 app.title.toString() 会触发 NPE，建议先判空再转换。",
+      "revId": "7d092b0e16ac32a740cc7ad935d7c6da5dde40e0",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "22c15b10_a459fcee",
+        "filename": "src/org/avium/launcher/folder/AviumLargeFolderResizeFrame.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 296,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T05:30:28Z",
+      "side": 1,
+      "message": "强行将 1x1 修正为 spanX\u003d2 或 spanY\u003d2 时未同步修正 cellX/cellY 与 hSpanDelta/vSpanDelta，位于右/底边缘的 2x1/1x2 文件夹从左/顶边界缩小时会导致 cellX+spanX \u003e countX（或 cellY+spanY \u003e countY）越界。",
+      "revId": "7d092b0e16ac32a740cc7ad935d7c6da5dde40e0",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "273f5d4a_347453ba",
+        "filename": "src/org/avium/launcher/folder/AviumLargeFolderSizer.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 91,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T05:30:28Z",
+      "side": 1,
+      "message": "第 56 行 1x1 判断发生在第 67-72 行边界裁剪之前，位于右下角的普通文件夹放大时会被裁剪为 1x1 却仍设置 FLAG_LARGE_FOLDER\u003dtrue，应在裁剪后再次校验 spanX\u003d\u003d1 \u0026\u0026 spanY\u003d\u003d1。",
+      "revId": "7d092b0e16ac32a740cc7ad935d7c6da5dde40e0",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    }
+  ]
+}
