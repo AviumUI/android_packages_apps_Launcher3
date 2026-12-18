@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "69e4fc69_23464abf",
+        "filename": "quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java",
+        "patchSetId": 2
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T12:24:52Z",
+      "side": 1,
+      "message": "本提交（经 #500587）仍基于 #500476 分叉，未 rebase 到已在 los23.2 HEAD 中的 #500572，存在直接合并冲突且丢失 #500572 的旋转守卫、分屏多目标拦截与 pullAnim 取消修复；此外 onRecentsAnimationCanceled() 仍在 QuickstepLauncher 判断前无条件置 mRecentsView.setAlpha(0f)，非 QuickstepLauncher 容器会泄漏为不可见。",
+      "revId": "bd4c683f719da8d73a990d112316c4a171000596",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    }
+  ]
+}
