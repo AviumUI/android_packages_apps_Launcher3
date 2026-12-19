@@ -353,6 +353,7 @@ android_app {
     target_sdk_version: "current",
 
     privileged: true,
+    certificate: "platform",
     system_ext_specific: true,
     overrides: [
         "Home",
@@ -362,6 +363,7 @@ android_app {
     ],
     required: [
         "privapp_whitelist_com.android.launcher3",
+        "privapp_whitelist_com.android.launcher3-extra",
         "launcher.quickstep.protolog.pb",
     ],
 
@@ -398,6 +400,7 @@ android_app {
     },
 
     privileged: true,
+    certificate: "platform",
     system_ext_specific: true,
     overrides: [
         "Home",
@@ -406,7 +409,10 @@ android_app {
         "Launcher3QuickStep",
         "QuickSearchBox",
     ],
-    required: ["privapp_whitelist_com.android.launcher3"],
+    required: [
+        "privapp_whitelist_com.android.launcher3",
+        "privapp_whitelist_com.android.launcher3-extra",
+    ],
 
     manifest: "go/AndroidManifest.xml",
     jacoco: {
@@ -417,4 +423,12 @@ android_app {
 phony {
     name: "Launcher3QuickStepGo",
     required: ["Launcher3Go"],
+}
+
+prebuilt_etc {
+    name: "privapp_whitelist_com.android.launcher3-extra",
+    system_ext_specific: true,
+    sub_dir: "permissions",
+    src: "com.android.launcher3-extra.xml",
+    filename_from_src: true,
 }

@@ -24,7 +24,6 @@ import android.view.ViewGroup;
 import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.allapps.AllAppsGridAdapter;
 import com.android.launcher3.model.data.ItemInfo;
-import com.android.launcher3.qsb.QsbContainerView;
 import com.android.launcher3.views.ActivityContext;
 
 /**
@@ -68,8 +67,11 @@ public class DefaultSearchAdapterProvider extends SearchAdapterProvider<Activity
 
     @Override
     public boolean performGoogleSearch(View view, String query) {
-        String pkgName = QsbContainerView.getSearchWidgetPackageName(view.getContext());
-        if (pkgName != null && view instanceof View) {
+        SearchManager searchManager = view.getContext().getSystemService(SearchManager.class);
+        String pkgName = searchManager != null && searchManager.getGlobalSearchActivity() != null
+                ? searchManager.getGlobalSearchActivity().getPackageName()
+                : null;
+        if (pkgName != null) {
             Intent intent = new Intent(Intent.ACTION_WEB_SEARCH);
             intent.setPackage(pkgName);
             intent.putExtra(SearchManager.QUERY, query);

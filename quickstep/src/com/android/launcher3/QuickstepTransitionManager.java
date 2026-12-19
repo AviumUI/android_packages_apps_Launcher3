@@ -996,9 +996,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                 if (taskbarInteractor != null) {
                     taskbarInteractor.showEduOnAppLaunch();
                 }
-                if (isAppLaunchBlurEnabled()) {
-                    resetScrim(surfaceApplier, scrimLayer);
-                }
+                resetScrim(surfaceApplier, scrimLayer);
                 openingSurfaces.release();
             }
 
@@ -1190,7 +1188,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                     }
                 }
 
-                if (isAppLaunchBlurEnabled() && scrimLayer != null && scrimLayer.isValid()) {
+                if (scrimLayer != null && scrimLayer.isValid() && isAppLaunchBlurEnabled()) {
                     SurfaceProperties builder = transaction.forSurface(scrimLayer);
                     builder.setAlpha(mBlurScrimAlpha.value);
                     builder.setBackgroundBlurRadius((int) mBlurRadius.value);
@@ -1265,9 +1263,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         appAnimator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
-                if (isAppLaunchBlurEnabled()) {
-                    resetScrim(surfaceApplier, scrimLayer);
-                }
+                resetScrim(surfaceApplier, scrimLayer);
                 openingSurfaces.release();
             }
         });
@@ -1347,7 +1343,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                     }
                 }
 
-                if (isAppLaunchBlurEnabled() && scrimLayer != null && scrimLayer.isValid()) {
+                if (scrimLayer != null && scrimLayer.isValid() && isAppLaunchBlurEnabled()) {
                     SurfaceProperties builder = transaction.forSurface(scrimLayer);
                     builder.setAlpha(percent * scrimAlpha);
                     builder.setBackgroundBlurRadius((int) (percent * mMaxBlurRadius));
@@ -1415,7 +1411,10 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         boolean isPeekingHomeScreen = enableHomeScreenPeeking() && (
                 (mSystemUiProxy.getLastSystemUiStateFlags() & SYSUI_STATE_HOME_SCREEN_PEEKING)
                         != 0);
-        return mIsAppLaunchBlurEnabled && !isPeekingHomeScreen;
+        return mIsAppLaunchBlurEnabled
+                && BlurUtils.supportsBlursOnWindows()
+                && SystemProperties.getBoolean("persist.avium.launcherblur", false)
+                && !isPeekingHomeScreen;
     }
 
     private float getScrimAlpha() {

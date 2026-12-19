@@ -34,9 +34,6 @@
             launcher:minWidthDps="200"
             launcher:minHeightDps="200"
             launcher:iconImageSize="120"
-            launcher:iconTextSize="13.0"
-            launcher:allAppsBorderSpace="16"
-            launcher:allAppsCellHeight="104"
             launcher:canBeDefault="true" />
 
         <display-option
@@ -44,9 +41,6 @@
             launcher:minWidthDps="200"
             launcher:minHeightDps="300"
             launcher:iconImageSize="120"
-            launcher:iconTextSize="13.0"
-            launcher:allAppsBorderSpace="16"
-            launcher:allAppsCellHeight="104"
             launcher:canBeDefault="true" />
 
     </grid-option>
