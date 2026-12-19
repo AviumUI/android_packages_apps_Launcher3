@@ -1,0 +1,72 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "7601b7b0_99d2430b",
+        "filename": "quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java",
+        "patchSetId": 6
+      },
+      "lineNbr": 1260,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-19T05:20:29Z",
+      "side": 1,
+      "message": "缺少 `isAviumRotationMismatched()` 旋转不匹配保护，且未拦截已激活分屏场景（`mRemoteTargetHandles !\u003d null \u0026\u0026 mRemoteTargetHandles.length \u003e 1` 此时 `mIsSwipeForSplit` 为 false），会导致旋转不匹配或分屏上滑时错误接管 `mRemoteTargetHandles[0]` 并错位渲染。",
+      "revId": "7745b2757043c22905ee423c08d63403e7ae38b8",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "834d449b_30598fe9",
+        "filename": "quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java",
+        "patchSetId": 6
+      },
+      "lineNbr": 2655,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-19T05:20:29Z",
+      "side": 1,
+      "message": "当 `mAviumFreeformLaunched \u003d\u003d true` 且 `mContainer` 不是 `QuickstepLauncher`（如 `FallbackRecentsActivity`）时，调用方不会执行 `QuickstepLauncher` 的 `goToState(NORMAL)` 及后续 `mRecentsView.setAlpha(1f)`，此处将 `mRecentsView` 置为 `0f` 会导致其永久不可见；应仅在 `mContainer instanceof QuickstepLauncher` 时保持 `0f`。",
+      "revId": "7745b2757043c22905ee423c08d63403e7ae38b8",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "683bb7fe_3ccd4fc7",
+        "filename": "quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java",
+        "patchSetId": 6
+      },
+      "lineNbr": 3089,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-19T05:20:29Z",
+      "side": 1,
+      "message": "两处缺陷：(1) 未在 `mStateCallback.setStateOnUiThread(STATE_GESTURE_CANCELLED | STATE_HANDLER_INVALIDATED)` 之前置 `mCanceled \u003d true` 并显式取消进行中的自由窗拉动动画（`mAviumFreeformPullAnim` 未保存/取消），导致 `rawT \u003c 0.94f` 中途取消时可能误触发 `launchAviumFreeformOnce()`；(2) 此处无条件执行 `mRecentsView.setAlpha(0f)`，但下方仅在 `mContainer instanceof QuickstepLauncher` 分支恢复 `1f`，非 `QuickstepLauncher` 容器会泄漏 `alpha \u003d 0f`。",
+      "revId": "7745b2757043c22905ee423c08d63403e7ae38b8",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "f243ccd1_ac5e3ebd",
+        "filename": "quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java",
+        "patchSetId": 6
+      },
+      "lineNbr": 3557,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-19T05:20:29Z",
+      "side": 1,
+      "message": "`triggerAviumFreeform` 缺少 `!mIsSwipeForSplit`、`!isAviumRotationMismatched()` 以及 `(mRemoteTargetHandles \u003d\u003d null || mRemoteTargetHandles.length \u003c\u003d 1)` 保护，且 `startAviumFreeformPullAnimation()` 也未拦截 `mRemoteTargetHandles.length \u003e 1`，从分屏上滑时可能误触发小窗提交。",
+      "revId": "7745b2757043c22905ee423c08d63403e7ae38b8",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    }
+  ]
+}
