@@ -24,14 +24,15 @@ import android.view.View;
 
 import com.android.launcher3.Launcher;
 import com.android.launcher3.Workspace;
-import com.android.launcher3.uioverrides.QuickstepLauncher;
 import com.android.launcher3.statehandlers.DepthController;
+import com.android.launcher3.uioverrides.QuickstepLauncher;
 
 import java.util.List;
 
 public class WorkspaceAnimator {
 
     private static final float BLUR_RADIUS = 60f;
+    private static final float BLUR_STEP_PX = 2f;
     private static final float WALLPAPER_DEPTH = 0.7f;
     private static final float WORKSPACE_SCALE = 0.92f;
     private static final int ANIM_DURATION = 200;
@@ -39,6 +40,9 @@ public class WorkspaceAnimator {
     private final Launcher mLauncher;
     private ValueAnimator mAnimator;
     private boolean mReplacingAnimator;
+    private float mLastAppliedBlurRadius = 0f;
+    private RenderEffect mCachedBlurEffect;
+    private boolean mHardwareLayerActive;
 
     public WorkspaceAnimator(Launcher launcher) {
         mLauncher = launcher;
@@ -66,6 +70,9 @@ public class WorkspaceAnimator {
         float startScale = workspace.getScaleX();
         float targetDepth = show ? WALLPAPER_DEPTH : 0f;
 
+        setBlurTargetHardwareLayer(true);
+        setEarlyWakeup(true);
+
         mAnimator = ValueAnimator.ofFloat(0f, 1f);
         ValueAnimator animator = mAnimator;
         final boolean[] cancelled = {false};
@@ -91,6 +98,7 @@ public class WorkspaceAnimator {
             public void onAnimationCancel(Animator animation) {
                 cancelled[0] = true;
                 if (!mReplacingAnimator) {
+                    setEarlyWakeup(false);
                     resetWorkspaceEffects(workspace, scaleWorkspace);
                 }
             }
@@ -103,8 +111,11 @@ public class WorkspaceAnimator {
                 if (cancelled[0]) {
                     return;
                 }
+                setEarlyWakeup(false);
                 if (!show) {
                     resetWorkspaceEffects(workspace, scaleWorkspace);
+                } else {
+                    setBlurTargetHardwareLayer(false);
                 }
                 if (onEnd != null) {
                     onEnd.run();
@@ -127,7 +138,35 @@ public class WorkspaceAnimator {
             workspace.setScaleY(1f);
         }
         applyBlur(0f);
+        setBlurTargetHardwareLayer(false);
         setWallpaperDepth(0f);
+    }
+
+    private void setBlurTargetHardwareLayer(boolean enabled) {
+        if (mHardwareLayerActive == enabled) {
+            return;
+        }
+        List<View> blurTargets = mLauncher.getDepthBlurTargets();
+        if (blurTargets == null || blurTargets.isEmpty()) {
+            mHardwareLayerActive = false;
+            return;
+        }
+        int layerType = enabled ? View.LAYER_TYPE_HARDWARE : View.LAYER_TYPE_NONE;
+        for (View target : blurTargets) {
+            if (target != null) {
+                target.setLayerType(layerType, null);
+            }
+        }
+        mHardwareLayerActive = enabled;
+    }
+
+    private void setEarlyWakeup(boolean enabled) {
+        if (mLauncher instanceof QuickstepLauncher) {
+            DepthController depthController = ((QuickstepLauncher) mLauncher).getDepthController();
+            if (depthController != null) {
+                depthController.setEarlyWakeup(enabled);
+            }
+        }
     }
 
     private void setWallpaperDepth(float depth) {
@@ -144,13 +183,24 @@ public class WorkspaceAnimator {
         List<View> blurTargets = mLauncher.getDepthBlurTargets();
         if (blurTargets == null || blurTargets.isEmpty()) return;
 
-        RenderEffect blurEffect = blurRadius > 0
-                ? RenderEffect.createBlurEffect(blurRadius, blurRadius, Shader.TileMode.CLAMP)
-                : null;
+        float quantized = blurRadius < 1f
+                ? 0f
+                : Math.min(BLUR_RADIUS, Math.round(blurRadius / BLUR_STEP_PX) * BLUR_STEP_PX);
+        if (quantized == mLastAppliedBlurRadius) {
+            return;
+        }
+        mLastAppliedBlurRadius = quantized;
+
+        if (quantized <= 0f) {
+            mCachedBlurEffect = null;
+        } else {
+            mCachedBlurEffect = RenderEffect.createBlurEffect(
+                    quantized, quantized, Shader.TileMode.CLAMP);
+        }
 
         for (View target : blurTargets) {
             if (target != null) {
-                target.setRenderEffect(blurEffect);
+                target.setRenderEffect(mCachedBlurEffect);
             }
         }
     }

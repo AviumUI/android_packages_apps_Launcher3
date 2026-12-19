@@ -2619,13 +2619,18 @@ public abstract class AbsSwipeUpHandler<
             }
             return;
         }
-        if (mAviumCachedBlurEffect == null
-                || mAviumLastAppliedBlurPx <= 0.5f
-                || Math.abs(blurPx - mAviumLastAppliedBlurPx) >= 1.0f) {
-            mAviumCachedBlurEffect = RenderEffect.createBlurEffect(
-                    blurPx, blurPx, Shader.TileMode.CLAMP);
-            mAviumLastAppliedBlurPx = blurPx;
+        float quantized = Math.round(blurPx / 2.0f) * 2.0f;
+        if (quantized < 1.0f) {
+            quantized = 1.0f;
         }
+        if (mAviumCachedBlurEffect != null
+                && mAviumLastAppliedBlurPx > 0.5f
+                && Math.abs(quantized - mAviumLastAppliedBlurPx) < 2.0f) {
+            return;
+        }
+        mAviumCachedBlurEffect = RenderEffect.createBlurEffect(
+                quantized, quantized, Shader.TileMode.CLAMP);
+        mAviumLastAppliedBlurPx = quantized;
         for (View target : blurTargets) {
             if (target != null) {
                 target.setRenderEffect(mAviumCachedBlurEffect);

@@ -91,6 +91,7 @@ class ScalingWorkspaceRevealAnim(
 
     private val animation = PendingAnimation(SCALE_DURATION_MS)
     private var blurLayer: SurfaceControl? = null
+    private var lastAppliedBlurRadius: Int = -1
     private var surfaceTransactionApplier: SurfaceTransactionApplier =
         SurfaceTransactionApplier(launcher.dragLayer)
 
@@ -337,7 +338,9 @@ class ScalingWorkspaceRevealAnim(
         setupTransaction.forSurface(blurLayer).setAlpha(0f).setShow()
         surfaceTransactionApplier.scheduleApply(setupTransaction)
 
+        (launcher as? QuickstepLauncher)?.depthController?.setEarlyWakeup(true)
         this.blurLayer = blurLayer
+        this.lastAppliedBlurRadius = -1
     }
 
     private fun removeBlurLayer() {
@@ -348,16 +351,30 @@ class ScalingWorkspaceRevealAnim(
                 removalTransaction.forSurface(it).setRemove()
                 surfaceTransactionApplier.scheduleApply(removalTransaction)
             }
+            (launcher as? QuickstepLauncher)?.depthController?.setEarlyWakeup(false)
         }
         blurLayer = null
+        lastAppliedBlurRadius = -1
     }
 
     private fun applyBlur(blurRadius: Float) {
         blurLayer?.let {
             if (it.isValid) {
+                val targetRadius = blurRadius.toInt().coerceAtLeast(0)
+                if (targetRadius == lastAppliedBlurRadius) {
+                    return
+                }
+                if (
+                    targetRadius > 0 &&
+                        lastAppliedBlurRadius > 0 &&
+                        kotlin.math.abs(targetRadius - lastAppliedBlurRadius) < 2
+                ) {
+                    return
+                }
+                lastAppliedBlurRadius = targetRadius
                 // Schedule the blur update.
                 val blurUpdateTransaction = SurfaceTransaction()
-                blurUpdateTransaction.forSurface(it).setBackgroundBlurRadius(blurRadius.toInt())
+                blurUpdateTransaction.forSurface(it).setBackgroundBlurRadius(targetRadius)
                 surfaceTransactionApplier.scheduleApply(blurUpdateTransaction)
             }
         }

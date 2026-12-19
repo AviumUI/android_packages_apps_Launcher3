@@ -125,6 +125,12 @@ public class BaseDepthController {
     protected boolean mWaitingOnSurfaceValidity;
 
     private SurfaceControl mBlurSurface = null;
+    private SurfaceControl mLastAppliedBlurSurface = null;
+    private boolean mLastAppliedSurfaceOpaque = false;
+    private boolean mHasAppliedSurfaceState = false;
+    private int mLastWorkspaceBlurRadius = -1;
+    @Nullable private RenderEffect mLastWorkspaceBlurEffect = null;
+    private boolean mWorkspaceTargetsBlurred = false;
     /**
      * Info for early wakeup requests to SurfaceFlinger.
      */
@@ -247,13 +253,24 @@ public class BaseDepthController {
         int delta = Math.abs(newBlur - previousBlur);
         if (skipSimilarBlur && delta < Utilities.dpToPx(1) && newBlur != 0 && previousBlur != 0
                 && blurAmount != 1f) {
-            Log.d(TAG, "Skipping small blur delta. newBlur: " + newBlur + " previousBlur: "
-                    + previousBlur + " delta: " + delta + " surface: " + blurSurface);
+            return;
+        }
+        boolean wantsEarlyWakeUp = blurAmount > 0 && blurAmount < 1;
+        boolean earlyWakeupChanged = wantsEarlyWakeUp != mInEarlyWakeUp;
+        if (skipSimilarBlur
+                && surfaceTransaction == null
+                && mHasAppliedSurfaceState
+                && mLastAppliedBlurSurface == blurSurface
+                && previousBlur == newBlur
+                && mLastAppliedSurfaceOpaque == isSurfaceOpaque
+                && !earlyWakeupChanged) {
+            blurWorkspaceDepthTargets();
             return;
         }
         mCurrentBlur = newBlur;
-        Log.v(TAG, "Applying blur: " + mCurrentBlur + " to " + blurSurface + " applyImmediately: "
-                + applyImmediately);
+        mLastAppliedBlurSurface = blurSurface;
+        mLastAppliedSurfaceOpaque = isSurfaceOpaque;
+        mHasAppliedSurfaceState = true;
 
         if (surfaceTransaction == null) {
             surfaceTransaction = new SurfaceTransaction();
@@ -264,7 +281,6 @@ public class BaseDepthController {
                 .setOpaque(isSurfaceOpaque);
         // Set early wake-up flags when we know we're executing an expensive operation, this way
         // SurfaceFlinger will adjust its internal offsets to avoid jank.
-        boolean wantsEarlyWakeUp = blurAmount > 0 && blurAmount < 1;
         if (wantsEarlyWakeUp && !mInEarlyWakeUp) {
             setEarlyWakeup(surfaceTransaction.getTransaction(), true);
         } else if (!wantsEarlyWakeUp && mInEarlyWakeUp) {
@@ -340,20 +356,34 @@ public class BaseDepthController {
         boolean shouldBlurWorkspace =
                 stateManager.getCurrentStableState().shouldBlurWorkspace(targetState);
 
-        RenderEffect blurEffect = shouldBlurWorkspace && mCurrentBlur > 0
-                ? RenderEffect.createBlurEffect(mCurrentBlur, mCurrentBlur, Shader.TileMode.DECAL)
-                // If blur is not desired, clear the blur effect from the depth targets.
-                : null;
-        Log.d(TAG, "shouldBlurWorkspace: " + shouldBlurWorkspace
-                + " targetState: " + targetState
-                + " currentStableState: " + stateManager.getCurrentStableState()
-                + " mCurrentBlur: " + mCurrentBlur
-                + " mLauncher.getDepthBlurTargets(): " + mLauncher.getDepthBlurTargets());
+        if (!shouldBlurWorkspace || mCurrentBlur <= 0) {
+            clearWorkspaceDepthTargets();
+            return shouldBlurWorkspace;
+        }
+
+        if (mWorkspaceTargetsBlurred && mLastWorkspaceBlurRadius == mCurrentBlur
+                && mLastWorkspaceBlurEffect != null) {
+            return true;
+        }
+
+        if (mLastWorkspaceBlurRadius != mCurrentBlur || mLastWorkspaceBlurEffect == null) {
+            mLastWorkspaceBlurRadius = mCurrentBlur;
+            mLastWorkspaceBlurEffect = RenderEffect.createBlurEffect(
+                    mCurrentBlur, mCurrentBlur, Shader.TileMode.DECAL);
+        }
+        final RenderEffect blurEffect = mLastWorkspaceBlurEffect;
+        mWorkspaceTargetsBlurred = true;
         mLauncher.getDepthBlurTargets().forEach(target -> target.setRenderEffect(blurEffect));
-        return shouldBlurWorkspace;
+        return true;
     }
 
     private void clearWorkspaceDepthTargets() {
+        if (!mWorkspaceTargetsBlurred) {
+            return;
+        }
+        mWorkspaceTargetsBlurred = false;
+        mLastWorkspaceBlurRadius = -1;
+        mLastWorkspaceBlurEffect = null;
         mLauncher.getDepthBlurTargets().forEach(target -> target.setRenderEffect(null));
     }
 
@@ -459,6 +489,8 @@ public class BaseDepthController {
             if (mBaseSurface == null) {
                 mWaitingOnSurfaceValidity = false;
                 mCurrentBlur = 0;
+                mHasAppliedSurfaceState = false;
+                mLastAppliedBlurSurface = null;
                 applySurfaceTransaction(transaction, /* applyImmediately */ true);
                 clearWorkspaceDepthTargets();
                 return;
