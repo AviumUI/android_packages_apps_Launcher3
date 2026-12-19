@@ -18,7 +18,6 @@ package com.android.launcher3.statehandlers
 
 import android.graphics.RenderEffect
 import android.graphics.Shader
-import android.util.Log
 import androidx.annotation.VisibleForTesting
 import com.android.launcher3.Flags
 import com.android.launcher3.LauncherState
@@ -31,7 +30,17 @@ class LauncherDepthController(
     blurState: ListenableRef<Boolean>,
 ) : DepthController<LauncherState, QuickstepLauncher>(launcher, blurState) {
 
+    private var lastWorkspaceBlurRadius: Int = -1
+    private var lastWorkspaceBlurEffect: RenderEffect? = null
+    private var workspaceTargetsBlurred: Boolean = false
+
     override fun clearWorkspaceDepthTargets() {
+        if (!workspaceTargetsBlurred) {
+            return
+        }
+        workspaceTargetsBlurred = false
+        lastWorkspaceBlurRadius = -1
+        lastWorkspaceBlurEffect = null
         launcher.depthBlurTargets.forEach { it.setRenderEffect(null) }
     }
 
@@ -53,23 +62,31 @@ class LauncherDepthController(
         val shouldBlurWorkspace =
             stateManager.currentStableState.shouldBlurWorkspace(launcher, targetState)
 
-        val blurEffect =
-            if (shouldBlurWorkspace && mCurrentBlur > 0)
+        if (!shouldBlurWorkspace || mCurrentBlur <= 0) {
+            clearWorkspaceDepthTargets()
+            return shouldBlurWorkspace
+        }
+
+        if (
+            workspaceTargetsBlurred &&
+                lastWorkspaceBlurRadius == mCurrentBlur &&
+                lastWorkspaceBlurEffect != null
+        ) {
+            return true
+        }
+
+        if (lastWorkspaceBlurRadius != mCurrentBlur || lastWorkspaceBlurEffect == null) {
+            lastWorkspaceBlurRadius = mCurrentBlur
+            lastWorkspaceBlurEffect =
                 RenderEffect.createBlurEffect(
                     mCurrentBlur.toFloat(),
                     mCurrentBlur.toFloat(),
                     Shader.TileMode.DECAL,
-                ) // If blur is not desired, clear the blur effect from the depth targets.
-            else null
-        Log.d(
-            TAG,
-            "shouldBlurWorkspace: $shouldBlurWorkspace" +
-                " targetState: $targetState" +
-                " currentStableState: ${stateManager.currentStableState}" +
-                " mCurrentBlur: $mCurrentBlur" +
-                " mLauncher.getDepthBlurTargets(): ${launcher.depthBlurTargets}",
-        )
+                )
+        }
+        val blurEffect = lastWorkspaceBlurEffect
+        workspaceTargetsBlurred = true
         launcher.depthBlurTargets.forEach { it.setRenderEffect(blurEffect) }
-        return shouldBlurWorkspace
+        return true
     }
 }

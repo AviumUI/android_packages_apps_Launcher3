@@ -134,6 +134,9 @@ public class BaseDepthControllerImpl<
     protected boolean mWaitingOnSurfaceValidity;
 
     private SurfaceControl mBlurSurface = null;
+    private SurfaceControl mLastAppliedBlurSurface = null;
+    private boolean mLastAppliedSurfaceOpaque = false;
+    private boolean mHasAppliedSurfaceState = false;
     /**
      * Info for early wakeup requests to SurfaceFlinger.
      */
@@ -256,6 +259,8 @@ public class BaseDepthControllerImpl<
 
         if (!BlurUtils.supportsBlursOnWindows()) {
             mCurrentBlur = 0;
+            mHasAppliedSurfaceState = false;
+            mLastAppliedBlurSurface = null;
             applySurfaceTransaction(surfaceTransaction, /* applyImmediately */ true);
             clearWorkspaceDepthTargets();
             return;
@@ -263,6 +268,8 @@ public class BaseDepthControllerImpl<
         if (mBaseSurface == null) {
             Log.d(TAG, "mSurface is null and mCurrentBlur is: " + mCurrentBlur);
             mCurrentBlur = 0;
+            mHasAppliedSurfaceState = false;
+            mLastAppliedBlurSurface = null;
             applySurfaceTransaction(surfaceTransaction, /* applyImmediately */ true);
             clearWorkspaceDepthTargets();
             return;
@@ -271,6 +278,8 @@ public class BaseDepthControllerImpl<
             Log.d(TAG, "mSurface is not valid");
             mWaitingOnSurfaceValidity = true;
             mCurrentBlur = 0;
+            mHasAppliedSurfaceState = false;
+            mLastAppliedBlurSurface = null;
             applySurfaceTransaction(surfaceTransaction, /* applyImmediately */ true);
             clearWorkspaceDepthTargets();
             onInvalidSurface();
@@ -294,9 +303,26 @@ public class BaseDepthControllerImpl<
             }
             return;
         }
+        boolean wantsEarlyWakeUp = blurAmount > 0 && blurAmount < 1;
+        boolean earlyWakeupChanged = wantsEarlyWakeUp != mInEarlyWakeUp;
+        if (skipSimilarBlur
+                && surfaceTransaction == null
+                && mHasAppliedSurfaceState
+                && mLastAppliedBlurSurface == blurSurface
+                && previousBlur == newBlur
+                && mLastAppliedSurfaceOpaque == isSurfaceOpaque
+                && !earlyWakeupChanged) {
+            onDepthAndBlurApplied();
+            return;
+        }
         mCurrentBlur = newBlur;
-        Log.v(TAG, "Applying blur: " + mCurrentBlur + " to " + blurSurface + " applyImmediately: "
-                + applyImmediately);
+        mLastAppliedBlurSurface = blurSurface;
+        mLastAppliedSurfaceOpaque = isSurfaceOpaque;
+        mHasAppliedSurfaceState = true;
+        if (DEBUG) {
+            Log.v(TAG, "Applying blur: " + mCurrentBlur + " to " + blurSurface
+                    + " applyImmediately: " + applyImmediately);
+        }
 
         if (surfaceTransaction == null) {
             surfaceTransaction = new SurfaceTransaction();
@@ -307,7 +333,6 @@ public class BaseDepthControllerImpl<
                 .setOpaque(isSurfaceOpaque);
         // Set early wake-up flags when we know we're executing an expensive operation, this way
         // SurfaceFlinger will adjust its internal offsets to avoid jank.
-        boolean wantsEarlyWakeUp = blurAmount > 0 && blurAmount < 1;
         if (wantsEarlyWakeUp && !mInEarlyWakeUp) {
             setEarlyWakeup(surfaceTransaction.getTransaction(), true);
         } else if (!wantsEarlyWakeUp && mInEarlyWakeUp) {
@@ -342,6 +367,7 @@ public class BaseDepthControllerImpl<
      *
      * @param inEarlyWakeUp whether SurfaceFlinger's early wakeup timing should be active.
      */
+    @Override
     public void setEarlyWakeup(boolean inEarlyWakeUp) {
         if (mInEarlyWakeUp == inEarlyWakeUp) {
             return;
@@ -474,6 +500,8 @@ public class BaseDepthControllerImpl<
             if (mBaseSurface == null) {
                 mWaitingOnSurfaceValidity = false;
                 mCurrentBlur = 0;
+                mHasAppliedSurfaceState = false;
+                mLastAppliedBlurSurface = null;
                 applySurfaceTransaction(transaction, /* applyImmediately */ true);
                 clearWorkspaceDepthTargets();
                 return;

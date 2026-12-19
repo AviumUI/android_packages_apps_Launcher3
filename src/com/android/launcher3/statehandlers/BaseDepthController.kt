@@ -46,4 +46,7 @@ interface BaseDepthController {
      */
     val overlayDepth: MultiPropertyFactory<*>.MultiProperty?
         get() = null
+
+    /** Sets the early wakeup state for SurfaceFlinger during expensive blur transitions. */
+    fun setEarlyWakeup(inEarlyWakeUp: Boolean) {}
 }

@@ -266,6 +266,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
     private final float mMaxShadowRadius;
     private final int mMaxBlurRadius;
     private final boolean mIsAppLaunchBlurEnabled;
+    private int mAppLaunchScrimPauseCount;
     @Nullable private RectFSpringAnim mActiveClosingSpringAnim;
 
     private final StartingWindowListener mStartingWindowListener = new StartingWindowListener();
@@ -1043,6 +1044,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
 
             FloatProp mBlurRadius = new FloatProp(0f, mMaxBlurRadius, DECELERATE_1_5);
             FloatProp mBlurScrimAlpha = new FloatProp(0f, scrimAlpha, DECELERATE_1_5);
+            int mLastAppliedBlurRadius = -1;
 
             @Override
             public void onUpdate(float percent, boolean initOnly) {
@@ -1196,7 +1198,15 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                 if (scrimLayer != null && scrimLayer.isValid() && isAppLaunchBlurEnabled()) {
                     SurfaceProperties builder = transaction.forSurface(scrimLayer);
                     builder.setAlpha(mBlurScrimAlpha.value);
-                    builder.setBackgroundBlurRadius((int) mBlurRadius.value);
+                    int targetBlur = Math.min(mMaxBlurRadius,
+                            Math.max(0, Math.round(mBlurRadius.value)));
+                    if (mLastAppliedBlurRadius < 0
+                            || targetBlur == 0
+                            || targetBlur == mMaxBlurRadius
+                            || Math.abs(targetBlur - mLastAppliedBlurRadius) >= 2) {
+                        mLastAppliedBlurRadius = targetBlur;
+                        builder.setBackgroundBlurRadius(targetBlur);
+                    }
                 }
 
                 surfaceApplier.scheduleApply(transaction);
@@ -1259,6 +1269,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         AnimatedSurface navBarSurface = openingSurfaces.getNavBarAnimatedSurface();
         final SurfaceControl scrimLayer = addScrimLayer(surfaceApplier, openingSurfaces);
         final float scrimAlpha = getScrimAlpha();
+        final int[] lastWidgetScrimBlur = {-1};
 
         AnimatorSet animatorSet = new AnimatorSet();
         ValueAnimator appAnimator = ValueAnimator.ofFloat(0, 1);
@@ -1351,7 +1362,16 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                 if (scrimLayer != null && scrimLayer.isValid() && isAppLaunchBlurEnabled()) {
                     SurfaceProperties builder = transaction.forSurface(scrimLayer);
                     builder.setAlpha(percent * scrimAlpha);
-                    builder.setBackgroundBlurRadius((int) (percent * mMaxBlurRadius));
+                    int targetBlur = Math.min(mMaxBlurRadius,
+                            Math.max(0, Math.round(percent * mMaxBlurRadius)));
+                    int prevBlur = lastWidgetScrimBlur[0];
+                    if (prevBlur < 0
+                            || targetBlur == 0
+                            || targetBlur == mMaxBlurRadius
+                            || Math.abs(targetBlur - prevBlur) >= 2) {
+                        lastWidgetScrimBlur[0] = targetBlur;
+                        builder.setBackgroundBlurRadius(targetBlur);
+                    }
                 }
 
                 surfaceApplier.scheduleApply(transaction);
@@ -1409,6 +1429,12 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                 // Ensure the scrim layer occludes wallpaper
                 .setLayer(1000);
         applier.scheduleApply(transaction);
+        if (mAppLaunchScrimPauseCount++ == 0) {
+            // Pause DepthController window blur while this scrim layer is active to avoid
+            // running two full-screen SurfaceFlinger Kawase blur passes per frame.
+            mLauncher.getDepthController().pauseBlursOnWindows(true);
+            mLauncher.getDepthController().setEarlyWakeup(true);
+        }
         return scrimLayer;
     }
 
@@ -1427,10 +1453,16 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
     }
 
     private void resetScrim(SurfaceTransactionApplier applier, SurfaceControl scrimLayer) {
-        if (scrimLayer != null && scrimLayer.isValid()) {
-            SurfaceTransaction surfaceTransaction = new SurfaceTransaction();
-            surfaceTransaction.getTransaction().remove(scrimLayer);
-            applier.scheduleApply(surfaceTransaction);
+        if (scrimLayer != null) {
+            if (scrimLayer.isValid()) {
+                SurfaceTransaction surfaceTransaction = new SurfaceTransaction();
+                surfaceTransaction.getTransaction().remove(scrimLayer);
+                applier.scheduleApply(surfaceTransaction);
+            }
+            if (mAppLaunchScrimPauseCount > 0 && --mAppLaunchScrimPauseCount == 0) {
+                mLauncher.getDepthController().setEarlyWakeup(false);
+                mLauncher.getDepthController().pauseBlursOnWindows(false);
+            }
         }
     }
 
@@ -1591,6 +1623,11 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
     }
 
     public void onActivityDestroyed() {
+        if (mAppLaunchScrimPauseCount > 0) {
+            mAppLaunchScrimPauseCount = 0;
+            mLauncher.getDepthController().setEarlyWakeup(false);
+            mLauncher.getDepthController().pauseBlursOnWindows(false);
+        }
         endActiveClosingSpringAnim();
         mCleanupTask.executeAllAndDestroy();
         unregisterRemoteAnimations();
