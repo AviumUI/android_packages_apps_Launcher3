@@ -254,6 +254,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
     private boolean mBlurBackgroundAtAppLaunch = false;
     @Nullable private SurfaceControl mAppLaunchBlurLayer;
     @Nullable private RectFSpringAnim mActiveClosingSpringAnim;
+    private boolean mAppLaunchBlurPausedDepth;
 
     private final StartingWindowListener mStartingWindowListener =
             new StartingWindowListener(this);
@@ -1302,7 +1303,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             ViewRootImpl viewRootImpl = rootView.getViewRootImpl();
             SurfaceControl parentSurface = viewRootImpl != null ?  viewRootImpl.getSurfaceControl() : null;
 
-            if (parentSurface != null) {
+            if (parentSurface != null && parentSurface.isValid()) {
                 cleanupAppLaunchBlurLayer();
                 SurfaceControl blurLayer = new SurfaceControl.Builder()
                         .setName("Blur Layer")
@@ -1312,24 +1313,42 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                         .build();
                 mAppLaunchBlurLayer = blurLayer;
 
+                // Pause BaseDepthController window blur while this effect layer is active to
+                // avoid running two full-screen SurfaceFlinger Kawase blur passes per frame.
+                mLauncher.getDepthController().pauseBlursOnWindows(true);
+                mLauncher.getDepthController().setEarlyWakeup(true);
+                mAppLaunchBlurPausedDepth = true;
+
+                SurfaceTransactionApplier blurApplier = new SurfaceTransactionApplier(rootView);
+                SurfaceTransaction initTx = new SurfaceTransaction();
+                initTx.forSurface(blurLayer).setAlpha(1f).setShow();
+                blurApplier.scheduleApply(initTx);
+
+                final int maxBlurRadiusPx = 45;
+                final int[] lastBlurRadius = {-1};
+
                 // Create an animator for the blur effect
                 backgroundRadiusAnim.addUpdateListener(animation -> {
-                    if (mLauncher.getStateManager(). getState() == LauncherState.ALL_APPS) {
+                    if (mLauncher.getStateManager().getState() == LauncherState.ALL_APPS) {
                         return;
                     }
-                    float maxBlurRadius = 45.0f;
                     float animatedValue = (float) animation.getAnimatedValue();
-                    float blurRadius = Math.min(maxBlurRadius, animatedValue * maxBlurRadius);
+                    int targetBlur = Math.min(maxBlurRadiusPx,
+                            Math.max(0, Math.round(animatedValue * maxBlurRadiusPx)));
+                    int prev = lastBlurRadius[0];
+                    if (targetBlur == prev) {
+                        return;
+                    }
+                    if (prev > 0 && targetBlur > 0 && targetBlur < maxBlurRadiusPx
+                            && Math.abs(targetBlur - prev) < 2) {
+                        return;
+                    }
+                    lastBlurRadius[0] = targetBlur;
 
-                    // Dynamically update blur radius
                     if (blurLayer != null && blurLayer.isValid()) {
-                        try (SurfaceControl.Transaction transaction =
-                                new SurfaceControl.Transaction()) {
-                            transaction.setBackgroundBlurRadius(blurLayer, (int) blurRadius);
-                            transaction.setAlpha(blurLayer, 1f);
-                            transaction.show(blurLayer);
-                            transaction.apply();
-                        }
+                        SurfaceTransaction tx = new SurfaceTransaction();
+                        tx.forSurface(blurLayer).setBackgroundBlurRadius(targetBlur);
+                        blurApplier.scheduleApply(tx);
                     }
                 });
 
@@ -1354,6 +1373,11 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
     }
 
     private void cleanupAppLaunchBlurLayer() {
+        if (mAppLaunchBlurPausedDepth) {
+            mAppLaunchBlurPausedDepth = false;
+            mLauncher.getDepthController().setEarlyWakeup(false);
+            mLauncher.getDepthController().pauseBlursOnWindows(false);
+        }
         SurfaceControl blurLayer = mAppLaunchBlurLayer;
         if (blurLayer == null) {
             return;
