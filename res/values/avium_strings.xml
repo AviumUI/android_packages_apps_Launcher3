@@ -59,4 +59,15 @@
     <string name="avium_folder_action_edit">Edit</string>
     <string name="avium_folder_size_title">Folder size</string>
     <string name="avium_folder_size_value">%1$dx%2$d</string>
+    <string name="settings_lock_layout_title">Lock layout</string>
+    <string name="settings_lock_layout_summary_on">Icons and widgets can\'t be added, removed, or moved on the home screen</string>
+    <string name="settings_lock_layout_summary_off">Icons and widgets can be added, removed, and moved on the home screen</string>
+    <string name="pref_themed_icons_title">Themed icons in app drawer</string>
+    <string name="pref_themed_icons_summary">Follow home screen themed icons inside the app drawer</string>
+    <string name="desktop_show_labels">Show icon labels on home screen</string>
+    <string name="drawer_show_labels">Show icon labels in app drawer</string>
+    <string name="drawer_open_keyboard_title">Swipe up to start search</string>
+    <string name="drawer_open_keyboard_summary">Always open keyboard when opening the app drawer</string>
+    <string name="allow_rotation_title">Allow home screen rotation</string>
+    <string name="allow_rotation_desc">Rotate home screen when system auto-rotate is enabled</string>
 </resources>

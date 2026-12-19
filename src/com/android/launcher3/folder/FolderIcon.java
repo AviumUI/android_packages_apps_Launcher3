@@ -241,7 +241,9 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
 
         icon.setClipToPadding(false);
         icon.mFolderName = icon.findViewById(R.id.folder_icon_name);
-        icon.mFolderName.applyLabel(folderInfo.title);
+        if (icon.mFolderName.shouldShowLabel()) {
+            icon.mFolderName.applyLabel(folderInfo.title);
+        }
         icon.mFolderName.setCompoundDrawablePadding(0);
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) icon.mFolderName.getLayoutParams();
         lp.topMargin = grid.getWorkspaceProfile().getIconSizePx()
@@ -695,15 +697,19 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
             return;
         }
+        boolean showLabel = mFolderName != null && mFolderName.shouldShowLabel();
         boolean shouldCenterIcon = mActivity.getDeviceProfile().getWorkspaceProfile()
-                .getIconCenterVertically();
+                .getIconCenterVertically() || !showLabel;
         if (shouldCenterIcon) {
             int iconSize = mActivity.getDeviceProfile().getWorkspaceProfile().getIconSizePx();
-            Paint.FontMetrics fm = mFolderName.getPaint().getFontMetrics();
-            int cellHeightPx = iconSize + mFolderName.getCompoundDrawablePadding()
-                    + (int) Math.ceil(fm.bottom - fm.top);
-            setPadding(getPaddingLeft(), (MeasureSpec.getSize(heightMeasureSpec)
-                    - cellHeightPx) / 2, getPaddingRight(), getPaddingBottom());
+            int cellHeightPx = iconSize;
+            if (showLabel) {
+                Paint.FontMetrics fm = mFolderName.getPaint().getFontMetrics();
+                int textHeight = (int) Math.ceil(fm.bottom - fm.top);
+                cellHeightPx += mFolderName.getCompoundDrawablePadding() + textHeight;
+            }
+            setPadding(getPaddingLeft(), Math.max(0, (MeasureSpec.getSize(heightMeasureSpec)
+                    - cellHeightPx) / 2), getPaddingRight(), getPaddingBottom());
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
     }

@@ -33,6 +33,8 @@ import androidx.annotation.WorkerThread;
 
 import com.android.launcher3.BaseActivity;
 import com.android.launcher3.DeviceProfile;
+import com.android.launcher3.LauncherPrefChangeListener;
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.display.DisplayController;
 import com.android.launcher3.display.LauncherDisplayInfo;
 import com.android.launcher3.util.ContextTracker;
@@ -57,6 +59,8 @@ public class RotationHelper implements DeviceProfile.OnDeviceProfileChangeListen
     private @Nullable SafeCloseable mDisplayInfoChangesSafeCloseable;
 
     private boolean mIgnoreAutoRotateSettings;
+    private boolean mForceAllowRotation;
+    private LauncherPrefChangeListener mAllowRotationListener;
     private boolean mForceAllowRotationForTesting;
 
     /**
@@ -85,12 +89,22 @@ public class RotationHelper implements DeviceProfile.OnDeviceProfileChangeListen
         mActivity = activity;
         mRequestOrientationHandler =
                 new Handler(UI_HELPER_EXECUTOR.getLooper(), this::setOrientationAsync);
+        mForceAllowRotation = LauncherPrefs.ALLOW_ROTATION.get(activity);
+        mAllowRotationListener = key -> {
+            mForceAllowRotation = LauncherPrefs.ALLOW_ROTATION.get(mActivity);
+            if (!mDestroyed) {
+                setIgnoreAutoRotateSettings(
+                        mActivity.getDeviceProfile().getDeviceProperties().isLargeScreen());
+                notifyChange();
+            }
+        };
+        LauncherPrefs.get(activity).addListener(mAllowRotationListener, LauncherPrefs.ALLOW_ROTATION);
     }
 
     private void setIgnoreAutoRotateSettings(boolean ignoreAutoRotateSettings) {
         if (mDestroyed) return;
-        // On large devices we do not handle auto-rotate differently.
-        mIgnoreAutoRotateSettings = ignoreAutoRotateSettings;
+        // On large devices (or when user enables home screen rotation) follow system auto-rotate.
+        mIgnoreAutoRotateSettings = ignoreAutoRotateSettings || mForceAllowRotation;
     }
 
     /**
@@ -176,6 +190,11 @@ public class RotationHelper implements DeviceProfile.OnDeviceProfileChangeListen
     public void destroy() {
         if (mDestroyed) return;
         mDestroyed = true;
+        if (mAllowRotationListener != null) {
+            LauncherPrefs.get(mActivity).removeListener(
+                    mAllowRotationListener, LauncherPrefs.ALLOW_ROTATION);
+            mAllowRotationListener = null;
+        }
         mActivity.removeOnDeviceProfileChangeListener(this);
         if (mDisplayInfoChangesSafeCloseable != null) {
             mDisplayInfoChangesSafeCloseable.close();
