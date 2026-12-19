@@ -1,0 +1,55 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "76d86eb3_644f5cbf",
+        "filename": "quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 1754,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-19T05:20:30Z",
+      "side": 1,
+      "message": "在横屏平板上，普通可调大小应用（`requestedOrientation \u003d\u003d ORIENTATION_UNDEFINED`）全屏运行时的 `mAviumCardAspect` 约为 `0.62 \u003c 0.85f`，会被一律判定为 `isLandApp \u003d true` 并预览 340×191dp 横屏 16:9 卡片；但 `#500614` 中 `WindowResizingAlgorithm.getPopUpViewDefaultBounds()` 仅在 `requestedOrientation \u003d\u003d ORIENTATION_LANDSCAPE` 时创建横屏窗，常规应用都会变成 220×391dp 竖屏 9:16 挂起窗，导致交接瞬间宽高比与尺寸大幅跳变。两端判定策略需要统一（或在平板上以竖屏 220dp 为默认/透传真实锁定方向）。",
+      "revId": "4d72244c452c99556516b706c482d8becf236e2f",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "6a82a39f_f202ab05",
+        "filename": "quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 2570,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-19T05:20:30Z",
+      "side": 1,
+      "message": "三处 backdrop/dock 更新方法均已加 `(mDp \u003d\u003d null || !mDp.isTaskbarPresent)` 保护，但遗漏了 `restoreAviumDockVisuals()` 中的 `if (hotseat !\u003d null)` 分支：当上滑回桌面或小窗提交结束（`isGoingHome \u003d\u003d true`）执行 `restoreAviumDockVisuals()` 时，仍会无条件将 `hotseat` 设为 `View.VISIBLE` 且 `alpha \u003d 1f`，导致平板 Taskbar 场景下 Hotseat 在手势结束瞬间闪现并与 Taskbar 重叠。",
+      "revId": "4d72244c452c99556516b706c482d8becf236e2f",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "c3d2c3ef_8162f4f7",
+        "filename": "quickstep/src/com/android/quickstep/views/AviumFreeformGestureOverlayView.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 429,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-19T05:20:30Z",
+      "side": 1,
+      "message": "与 `AbsSwipeUpHandler.java:1754` 相同：横屏平板上普通全屏应用的 `refAspect \u003c 0.85f`，此处按 `340dp` 横屏 16:9 计算落点框，与 `#500614` 实际落地的 `220dp` 竖屏 9:16 挂起窗几何不匹配，导致释放动画与 WMShell 接管瞬间跳变。",
+      "revId": "4d72244c452c99556516b706c482d8becf236e2f",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    }
+  ]
+}
