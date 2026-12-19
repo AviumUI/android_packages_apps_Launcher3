@@ -82,3 +82,6 @@
 -keep class * implements kotlinx.coroutines.internal.MainDispatcherFactory {
     public <init>();
 }
+
+# tinypinyin optional Aho-Corasick multi-char dictionary dependency
+-dontwarn org.ahocorasick.**

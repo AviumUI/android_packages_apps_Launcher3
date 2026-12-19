@@ -69,7 +69,9 @@ public class BaseDepthControllerImpl<
 
     private static final int DEPTH_INDEX_STATE_TRANSITION = 0;
     private static final int DEPTH_INDEX_WIDGET = 1;
-    private static final int DEPTH_INDEX_COUNT = 2;
+    private static final int DEPTH_INDEX_FOLDER = 2;
+    private static final int DEPTH_INDEX_OVERLAY = 3;
+    private static final int DEPTH_INDEX_COUNT = 4;
 
     private static final int ZOOM_INDEX_FOLDER = 0;
     private static final int ZOOM_INDEX_COUNT = 1;
@@ -83,6 +85,10 @@ public class BaseDepthControllerImpl<
     public final MultiProperty stateDepth;
     /** Property to set the depth for widget picker. */
     public final MultiProperty widgetDepth;
+    /** Property to set the depth for big folder expansion. */
+    public final MultiProperty folderDepth;
+    /** Property to set the depth for overlay effects (e.g. AppIndex overlay). */
+    public final MultiProperty overlayDepth;
     /** Property to set just the wallpaper zoom for folder expansion. */
     public final MultiProperty folderZoom;
 
@@ -144,6 +150,8 @@ public class BaseDepthControllerImpl<
                 new MultiPropertyFactory<>(this, DEPTH, DEPTH_INDEX_COUNT, Float::max);
         stateDepth = depthProperty.get(DEPTH_INDEX_STATE_TRANSITION);
         widgetDepth = depthProperty.get(DEPTH_INDEX_WIDGET);
+        folderDepth = depthProperty.get(DEPTH_INDEX_FOLDER);
+        overlayDepth = depthProperty.get(DEPTH_INDEX_OVERLAY);
 
         if (Flags.enableExpressiveFolderExpansion()) {
             MultiPropertyFactory<AnimatedFloat> folderZoomFactory =
@@ -181,6 +189,11 @@ public class BaseDepthControllerImpl<
     @Override
     public MultiProperty getFolderZoom() {
         return folderZoom;
+    }
+
+    @Override
+    public MultiProperty getOverlayDepth() {
+        return overlayDepth;
     }
 
     /**
@@ -242,15 +255,24 @@ public class BaseDepthControllerImpl<
         }
 
         if (!BlurUtils.supportsBlursOnWindows()) {
+            mCurrentBlur = 0;
+            applySurfaceTransaction(surfaceTransaction, /* applyImmediately */ true);
+            clearWorkspaceDepthTargets();
             return;
         }
         if (mBaseSurface == null) {
             Log.d(TAG, "mSurface is null and mCurrentBlur is: " + mCurrentBlur);
+            mCurrentBlur = 0;
+            applySurfaceTransaction(surfaceTransaction, /* applyImmediately */ true);
+            clearWorkspaceDepthTargets();
             return;
         }
         if (!mBaseSurface.isValid()) {
             Log.d(TAG, "mSurface is not valid");
             mWaitingOnSurfaceValidity = true;
+            mCurrentBlur = 0;
+            applySurfaceTransaction(surfaceTransaction, /* applyImmediately */ true);
+            clearWorkspaceDepthTargets();
             onInvalidSurface();
             return;
         }
@@ -292,6 +314,16 @@ public class BaseDepthControllerImpl<
             setEarlyWakeup(surfaceTransaction.getTransaction(), false);
         }
 
+        applySurfaceTransaction(surfaceTransaction, applyImmediately);
+
+        onDepthAndBlurApplied();
+    }
+
+    private void applySurfaceTransaction(@Nullable SurfaceTransaction surfaceTransaction,
+            boolean applyImmediately) {
+        if (surfaceTransaction == null) {
+            return;
+        }
         if (applyImmediately || mSurfaceTransactionApplier == null) {
             Log.d(TAG, "Applying blur immediately, mSurfaceTransactionApplier is null? "
                     + (mSurfaceTransactionApplier == null));
@@ -299,9 +331,9 @@ public class BaseDepthControllerImpl<
         } else {
             mSurfaceTransactionApplier.scheduleApply(surfaceTransaction);
         }
-
-        onDepthAndBlurApplied();
     }
+
+    protected void clearWorkspaceDepthTargets() {}
 
     protected void onDepthAndBlurApplied() {}
 
@@ -377,16 +409,18 @@ public class BaseDepthControllerImpl<
                     && !applyOnDraw;
             mBaseSurfaceOverride = baseSurfaceOverride;
             Log.d(TAG, "setBaseSurfaceOverride: applying blur behind leash " + baseSurfaceOverride);
-            SurfaceTransaction transaction = setupBlurSurface();
+            SurfaceTransaction transaction = setupBlurSurface(null);
             applyDepthAndBlur(transaction, applyImmediately, /* skipSimilarBlur */ false);
         }
     }
 
-    private @Nullable SurfaceTransaction setupBlurSurface() {
-        SurfaceTransaction surfaceTransaction = null;
+    private @Nullable SurfaceTransaction setupBlurSurface(
+            @Nullable SurfaceTransaction surfaceTransaction) {
 
         if (mBaseSurface != null && mBaseSurfaceOverride != null) {
-            surfaceTransaction = new SurfaceTransaction();
+            if (surfaceTransaction == null) {
+                surfaceTransaction = new SurfaceTransaction();
+            }
             surfaceTransaction.forSurface(mBaseSurface).setBackgroundBlurRadius(0).setOpaque(false);
             if (mBlurSurface == null) {
                 mBlurSurface = new SurfaceControl.Builder()
@@ -395,17 +429,31 @@ public class BaseDepthControllerImpl<
                         .build();
                 Log.d(TAG,
                         "setupBlurSurface: creating Overview Blur surface " + mBlurSurface);
-                surfaceTransaction.forSurface(mBlurSurface).reparent(mBaseSurface);
                 Log.d(TAG, "setupBlurSurface: reparenting " + mBlurSurface + " to " + mBaseSurface);
             }
+            surfaceTransaction.forSurface(mBlurSurface).reparent(mBaseSurface);
             surfaceTransaction.forSurface(mBlurSurface).setRelativeLayer(mBaseSurfaceOverride, -1);
             Log.d(TAG, "setupBlurSurface: relayering to leash " + mBaseSurfaceOverride);
         } else if (mBlurSurface != null) {
             Log.d(TAG, "setupBlurSurface: removing blur surface " + mBlurSurface);
-            surfaceTransaction = new SurfaceTransaction();
+            if (surfaceTransaction == null) {
+                surfaceTransaction = new SurfaceTransaction();
+            }
             surfaceTransaction.forSurface(mBlurSurface).setRemove();
             mBlurSurface = null;
         }
+        return surfaceTransaction;
+    }
+
+    private @Nullable SurfaceTransaction clearBlurOnSurface(
+            @Nullable SurfaceTransaction surfaceTransaction, @Nullable SurfaceControl surface) {
+        if (surface == null || !surface.isValid()) {
+            return surfaceTransaction;
+        }
+        if (surfaceTransaction == null) {
+            surfaceTransaction = new SurfaceTransaction();
+        }
+        surfaceTransaction.forSurface(surface).setBackgroundBlurRadius(0).setOpaque(false);
         return surfaceTransaction;
     }
 
@@ -414,10 +462,22 @@ public class BaseDepthControllerImpl<
      */
     protected void setBaseSurface(SurfaceControl baseSurface) {
         if (mBaseSurface != baseSurface || mWaitingOnSurfaceValidity) {
+            SurfaceControl previousBaseSurface = mBaseSurface;
+            if (baseSurface == null) {
+                mBaseSurfaceOverride = null;
+            }
             mBaseSurface = baseSurface;
             Log.d(TAG, "setSurface:\n\tmWaitingOnSurfaceValidity: " + mWaitingOnSurfaceValidity
                     + "\n\tmBaseSurface: " + mBaseSurface);
-            SurfaceTransaction transaction = setupBlurSurface();
+            SurfaceTransaction transaction = clearBlurOnSurface(null, previousBaseSurface);
+            transaction = setupBlurSurface(transaction);
+            if (mBaseSurface == null) {
+                mWaitingOnSurfaceValidity = false;
+                mCurrentBlur = 0;
+                applySurfaceTransaction(transaction, /* applyImmediately */ true);
+                clearWorkspaceDepthTargets();
+                return;
+            }
             applyDepthAndBlur(transaction, /* applyImmediately */ false,
                     /* skipSimilarBlur */ false);
         }

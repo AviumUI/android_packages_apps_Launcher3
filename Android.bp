@@ -200,6 +200,9 @@ android_library {
         "launcher-dagger-qualifiers",
         "launcher-executor-qualifiers",
         "launcher-executors-module",
+        "tinypinyin",
+        "tinypinyin-android-asset-lexicons",
+        "tinypinyin-lexicons-android-cncity",
         "mediaprovider_exported_aconfig_flag_lib",
         "launcher3-composelib-components",
         "widget_picker_component",
@@ -431,4 +434,25 @@ prebuilt_etc {
     sub_dir: "permissions",
     src: "com.android.launcher3-extra.xml",
     filename_from_src: true,
+}
+
+java_import {
+    name: "tinypinyin",
+    jars: ["libs/tinypinyin-2.0.3.jar"],
+    installable: true,
+    sdk_version: "current",
+}
+
+android_library_import {
+    name: "tinypinyin-android-asset-lexicons",
+    aars: ["libs/tinypinyin-android-asset-lexicons-2.0.3.aar"],
+    sdk_version: "current",
+    manifest: "tinypinyin_manifest.xml",
+}
+
+android_library_import {
+    name: "tinypinyin-lexicons-android-cncity",
+    aars: ["libs/tinypinyin-lexicons-android-cncity-2.0.3.aar"],
+    sdk_version: "current",
+    manifest: "tinypinyin_manifest.xml",
 }

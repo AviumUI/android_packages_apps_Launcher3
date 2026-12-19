@@ -70,6 +70,8 @@ import java.util.ArrayList;
  */
 public class DragLayer extends BaseDragLayer<Launcher> implements LauncherOverlayCallbacks {
 
+    private static final int EDGE_GESTURE_WIDTH_DP = 20;
+
     public static final int ALPHA_INDEX_OVERLAY = 0;
 
     public static final int ALPHA_INDEX_LOADER = 1;
@@ -239,6 +241,15 @@ public class DragLayer extends BaseDragLayer<Launcher> implements LauncherOverla
         } finally {
             ev.offsetLocation(-getTranslationX(), 0);
         }
+    }
+
+    @Override
+    protected boolean isEventWithinSystemGestureRegion(MotionEvent ev) {
+        float density = getResources().getDisplayMetrics().density;
+        int edgeWidth = (int) (EDGE_GESTURE_WIDTH_DP * density);
+        float x = ev.getX();
+        boolean inEdge = x < edgeWidth || x > getWidth() - edgeWidth;
+        return inEdge || super.isEventWithinSystemGestureRegion(ev);
     }
 
     public void animateViewIntoPosition(DragView dragView, final int[] pos, float alpha,

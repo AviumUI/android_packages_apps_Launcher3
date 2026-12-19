@@ -49,6 +49,7 @@ import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.CellLayout;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Launcher;
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.Workspace;
 import com.android.launcher3.dragndrop.DragLayer;
 import com.android.launcher3.logger.LauncherAtom;
@@ -255,12 +256,16 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
 
     @Override
     public boolean onDoubleTapEvent(MotionEvent event) {
-        if (mSupportDoubleTapSleep
+        final boolean enabledByLauncherPref =
+                LauncherPrefs.get(mLauncher).get(LauncherPrefs.DOUBLE_TAP_SLEEP);
+        final boolean enabledBySystem = mSupportDoubleTapSleep
+                && doubleTapToSleep()
+                && mSettingsCache.getValue(DOUBLE_TAP_TO_SLEEP_URI);
+        if ((enabledByLauncherPref || enabledBySystem)
                 && event.getActionMasked() == ACTION_UP
                 && mLongPressState != STATE_PENDING_PARENT_INFORM
                 && mLongPressState != STATE_COMPLETED
-                && mPowerManager != null && doubleTapToSleep()
-                && mSettingsCache.getValue(DOUBLE_TAP_TO_SLEEP_URI)) {
+                && mPowerManager != null) {
             mLauncher.onDoubleTapToSleep((int) event.getRawX(), (int) event.getRawY());
             mPowerManager.goToSleep(SystemClock.uptimeMillis(),
                     PowerManager.GO_TO_SLEEP_REASON_DOUBLE_TAP, 0);

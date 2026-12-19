@@ -23,10 +23,14 @@ import static android.view.Display.DEFAULT_DISPLAY;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_SYSTEM_SHORTCUT_FREE_FORM_TAP;
 import static com.android.launcher3.util.SplitConfigurationOptions.STAGE_POSITION_BOTTOM_OR_RIGHT;
 
+import android.app.ActivityManager;
 import android.app.ActivityOptions;
+import android.app.IActivityManager;
 import android.graphics.Rect;
+import android.os.RemoteException;
 import android.provider.Settings;
 import android.view.View;
+import android.widget.Toast;
 import android.view.WindowInsets;
 import android.window.DesktopExperienceFlags;
 import android.window.SplashScreen;
@@ -39,6 +43,7 @@ import com.android.launcher3.logging.StatsLogManager.LauncherEvent;
 import com.android.launcher3.popup.SystemShortcut;
 import com.android.launcher3.popup.SystemShortcut.AppInfo;
 import com.android.launcher3.util.InstantAppResolver;
+import com.android.launcher3.util.PackageManagerHelper;
 import com.android.launcher3.util.SplitConfigurationOptions;
 import com.android.launcher3.util.SplitConfigurationOptions.SplitPositionOption;
 import com.android.quickstep.orientation.RecentsPagedOrientationHandler;
@@ -429,4 +434,67 @@ public interface TaskShortcutFactory {
             return createSingletonShortcutList(modalStateSystemShortcut);
         }
     };
+
+    TaskShortcutFactory UNINSTALL = new TaskShortcutFactory() {
+        @Override
+        public List<SystemShortcut> getShortcuts(RecentsViewContainer container,
+                TaskContainer taskContainer) {
+            if (taskContainer.getTask().getTopComponent() == null) {
+                return null;
+            }
+            return PackageManagerHelper.isSystemApp(container.asContext(),
+                    taskContainer.getTask().getTopComponent().getPackageName()) ? null
+                    : Collections.singletonList(new SystemShortcut.UnInstall<>(container,
+                            taskContainer.getItemInfo(), taskContainer.getTaskView()));
+        }
+    };
+
+    TaskShortcutFactory KILL_APP = new TaskShortcutFactory() {
+        @Override
+        public List<SystemShortcut> getShortcuts(RecentsViewContainer container,
+                TaskContainer taskContainer) {
+            if (taskContainer.getItemInfo().getTargetComponent() == null) {
+                return null;
+            }
+            String packageName = taskContainer.getItemInfo().getTargetComponent().getPackageName();
+            return Collections.singletonList(
+                    new KillSystemShortcut(container, taskContainer, packageName));
+        }
+    };
+
+    class KillSystemShortcut extends SystemShortcut<RecentsViewContainer> {
+        private final TaskContainer mTaskContainer;
+        private final RecentsViewContainer mContainer;
+        private final String mPackageName;
+
+        public KillSystemShortcut(RecentsViewContainer container,
+                TaskContainer taskContainer, String packageName) {
+            super(R.drawable.ic_kill_app, R.string.recent_task_option_kill_app,
+                    container, taskContainer.getItemInfo(), taskContainer.getTaskView());
+            mTaskContainer = taskContainer;
+            mContainer = container;
+            mPackageName = packageName;
+        }
+
+        @Override
+        public void onClick(View view) {
+            if (mPackageName != null) {
+                IActivityManager iam = ActivityManager.getService();
+                Task task = mTaskContainer.getTask();
+                if (task != null && task.key != null) {
+                    try {
+                        iam.forceStopPackage(mPackageName, task.key.userId);
+                        Toast.makeText(mContainer.asContext(), R.string.recents_app_killed,
+                                Toast.LENGTH_SHORT).show();
+                        ((RecentsView) mContainer.getOverviewPanel())
+                                .dismissTaskView(mTaskContainer.getTaskView(),
+                                        true /* animate */);
+                    } catch (RemoteException e) {
+                        // Ignore
+                    }
+                }
+            }
+            dismissTaskMenuView();
+        }
+    }
 }

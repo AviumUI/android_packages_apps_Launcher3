@@ -40,4 +40,10 @@ interface BaseDepthController {
      * Property for folder expansion wallpaper zoom.
      */
     val folderZoom: MultiPropertyFactory<*>.MultiProperty?
+
+    /**
+     * Property for overlay depth effects (e.g. AppIndex overlay).
+     */
+    val overlayDepth: MultiPropertyFactory<*>.MultiProperty?
+        get() = null
 }

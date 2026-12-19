@@ -388,6 +388,13 @@ public class TaskOverlayFactory {
             }
         }
 
+        private void clearAllTasks() {
+            final RecentsView recentsView = mTaskContainer.getTaskView().getRecentsView();
+            if (recentsView != null) {
+                recentsView.dismissAllTasks();
+            }
+        }
+
         protected class OverlayUICallbacksImpl implements OverlayUICallbacks {
             protected final boolean mIsAllowedByPolicy;
             protected final Task mTask;
@@ -398,8 +405,14 @@ public class TaskOverlayFactory {
             }
 
             @SuppressLint("NewApi")
+            @Override
             public void onScreenshot() {
                 endLiveTileMode(() -> saveScreenshot(mTask));
+            }
+
+            @Override
+            public void onClearAllTasksRequested() {
+                endLiveTileMode(TaskOverlay.this::clearAllTasks);
             }
         }
     }
@@ -411,5 +424,8 @@ public class TaskOverlayFactory {
     public interface OverlayUICallbacks {
         /** User has indicated they want to screenshot the current task. */
         void onScreenshot();
+
+        /** User has indicated they want to clear all tasks in overview. */
+        default void onClearAllTasksRequested() {}
     }
 }

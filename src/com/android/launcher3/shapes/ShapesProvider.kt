@@ -33,7 +33,27 @@ object ShapesProvider {
     const val SQUARE_KEY = "square"
     const val FOUR_SIDED_COOKIE_KEY = "four_sided_cookie"
     const val SEVEN_SIDED_COOKIE_KEY = "seven_sided_cookie"
+    private const val PEBBLE_PATH =
+        "M55,0 C82,0 100,15 100,45 C100,82 81,100 45,100 C18,100 0,85 0,55 C0,18 19,0 55,0 Z"
+    private const val VESSEL_PATH =
+        "M50,0L77,0C87.49,0 96,8.51 96,19L96,65C96,84.33 80.33,100 61,100L39,100C19.67,100 4,84.33 4,65L4,19C4,8.51 12.51,0 23,0L50,0Z"
+    private const val PURE_SQUARE_PATH = "M50,0L100,0 100,100 0,100 0,0z"
+    private const val SQUIRCLE_PATH =
+        "M50,0 C10,0 0,10 0,50 0,90 10,100 50,100 90,100 100,90 100,50 100,10 90,0 50,0 Z"
+    private const val TAPERED_RECT_PATH =
+        "M50,0L93.5,2.5C95.7,2.6 97.4,4.3 97.5,6.5L100,50 97.5,93.5C97.4,95.7 95.7,97.4 93.5,97.5L50,100 6.5,97.5C4.3,97.4 2.6,95.7 2.5,93.5L0,50 2.5,6.5C2.6,4.3 4.3,2.6 6.5,2.5Z"
+    private const val TEARDROP_PATH =
+        "M50,0 C77.6,0 100,22.4 100,50 L100,88 C100,94.6 94.6,100 88,100 L50,100 C22.4,100 0,77.6 0,50 C0,22.4 22.4,0 50,0 Z"
+    private const val ROUNDED_RECT_PATH =
+        "M50,0L84,0C92.8,0 100,7.2 100,16L100,84C100,92.8 92.8,100 84,100L16,100C7.2,100 0,92.8 0,84L0,16C0,7.2 7.2,0 16,0Z"
     const val ARCH_KEY = "arch"
+    const val PEBBLE_KEY = "pebble"
+    const val VESSEL_KEY = "vessel"
+    const val PURE_SQUARE_KEY = "pure_square"
+    const val SQUIRCLE_KEY = "squircle"
+    const val TAPERED_RECT_KEY = "tapered_rect"
+    const val TEARDROP_KEY = "teardrop"
+    const val ROUNDED_RECT_KEY = "rounded_rect"
 
     val iconShapes: Array<IconShapeModel> =
         if (LauncherFlags.enableLauncherIconShapes()) {
@@ -68,6 +88,41 @@ object ShapesProvider {
                     pathString = ARCH_PATH,
                     shapeRadius = 7.8f,
                     folderRadiusRatio = 1 / 4f,
+                ),
+                IconShapeModel(
+                    key = PEBBLE_KEY,
+                    titleId = R.string.pebble_shape_title,
+                    pathString = PEBBLE_PATH,
+                ),
+                IconShapeModel(
+                    key = VESSEL_KEY,
+                    titleId = R.string.vessel_shape_title,
+                    pathString = VESSEL_PATH,
+                ),
+                IconShapeModel(
+                    key = PURE_SQUARE_KEY,
+                    titleId = R.string.pure_square_shape_title,
+                    pathString = PURE_SQUARE_PATH,
+                ),
+                IconShapeModel(
+                    key = SQUIRCLE_KEY,
+                    titleId = R.string.squircle_shape_title,
+                    pathString = SQUIRCLE_PATH,
+                ),
+                IconShapeModel(
+                    key = TAPERED_RECT_KEY,
+                    titleId = R.string.tapered_rect_shape_title,
+                    pathString = TAPERED_RECT_PATH,
+                ),
+                IconShapeModel(
+                    key = TEARDROP_KEY,
+                    titleId = R.string.teardrop_shape_title,
+                    pathString = TEARDROP_PATH,
+                ),
+                IconShapeModel(
+                    key = ROUNDED_RECT_KEY,
+                    titleId = R.string.rounded_rect_shape_title,
+                    pathString = ROUNDED_RECT_PATH,
                 ),
             )
         } else {

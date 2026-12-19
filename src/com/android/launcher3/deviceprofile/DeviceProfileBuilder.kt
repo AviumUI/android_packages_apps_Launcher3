@@ -22,6 +22,7 @@ import com.android.launcher3.DeviceProfile
 import com.android.launcher3.DeviceProfile.Companion.DEFAULT_SCALE
 import com.android.launcher3.DeviceProfile.ViewScaleProvider
 import com.android.launcher3.InvariantDeviceProfile
+import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.Utilities
 import com.android.launcher3.deviceprofile.AllAppsProfile.Factory.createAllAppsWithResponsive
 import com.android.launcher3.deviceprofile.BottomSheetProfile.Factory.createBottomSheetProfile
@@ -105,10 +106,13 @@ class DeviceProfileBuilder(
 
     fun build(): DeviceProfile {
         val bounds = requireNotNull(windowBounds) { "Window bounds not set" }
+        val forceTabletStyle =
+            LauncherPrefs.get(info.context).get(LauncherPrefs.TABLET_OVERVIEW_STYLE)
+        val isLargeScreen = info.isLargeScreen(bounds) || forceTabletStyle
         val displaySpec =
             displayOptionSpec
                 ?: let {
-                    val isTwoPanels = info.isLargeScreen(bounds) && isMultiDisplay
+                    val isTwoPanels = isLargeScreen && isMultiDisplay
                     (if (isTwoPanels) inv.twoPanelDisplayOptionSpec else inv.displayOptionSpec)
                         .mapTypeIndex(bounds.isLandscape, isTwoPanels)
                 }
@@ -117,12 +121,12 @@ class DeviceProfileBuilder(
             inv,
             info,
             DeviceProperties.createDeviceProperties(
-                info,
+                isLargeScreen = isLargeScreen,
                 bounds,
                 DeviceConfiguration(
                     isExternalDisplay,
                     transposeLayoutWithOrientation
-                        ?: (!(info.isLargeScreen(bounds) || inv.isFixedLandscape)),
+                        ?: (!(isLargeScreen || inv.isFixedLandscape)),
                     isMultiDisplay,
                     isGestureMode ?: info.navigationMode.hasGestures,
                     isWorkspaceItemsLabelHidden,

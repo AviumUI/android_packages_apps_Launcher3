@@ -13,9 +13,50 @@
  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  See the License for the specific language governing permissions and
  limitations under the License.
-
 -->
 <resources>
     <!-- Default workspace -->
     <string name="google_folder_title" translatable="false">Google</string>
+
+    <!-- Tablet overview style -->
+    <string name="pref_tablet_overview_style_title">Use tablet overview style (restart Launcher3)</string>
+    <string name="pref_tablet_overview_style_summary_on">Using tablet style for overview/recents</string>
+    <string name="pref_tablet_overview_style_summary_off">Using phone style for overview/recents</string>
+    <string name="pref_tablet_overview_style_restart_toast">Restarting Launcher3 to apply the style</string>
+
+    <!-- Double tap to sleep -->
+    <string name="pref_dt_gesture_title">Double tap to sleep</string>
+    <string name="pref_dt_gesture_summary">Double tap on empty space for screen-off</string>
+
+    <!-- Pause apps -->
+    <string name="pause">Pause</string>
+    <string name="pause_apps_dialog_title">Pause %1$s?</string>
+    <string name="pause_apps_dialog_message">Notifications for %1$s will be paused</string>
+    <string name="paused_apps_dialog_title">App paused</string>
+    <string name="paused_apps_dialog_message">%1$s was directly paused from the launcher</string>
+    <string name="paused_apps_drop_target_label">Pause app</string>
+
+    <!-- Kill app -->
+    <string name="recent_task_option_kill_app">Kill</string>
+    <string name="recents_app_killed">App killed</string>
+
+    <!-- Additional icon shapes -->
+    <string name="pebble_shape_title">Pebble</string>
+    <string name="vessel_shape_title">Vessel</string>
+    <string name="pure_square_shape_title">Pure square</string>
+    <string name="squircle_shape_title">Squircle</string>
+    <string name="tapered_rect_shape_title">Tapered rect</string>
+    <string name="teardrop_shape_title">Teardrop</string>
+    <string name="rounded_rect_shape_title">Rounded rect</string>
+
+    <!-- Swipe-up freeform gesture -->
+    <string name="avium_gesture_freeform_approach_hint">Swipe up for freeform</string>
+    <string name="avium_gesture_freeform_hint">Release to enter freeform</string>
+
+    <!-- Big folder -->
+    <string name="avium_folder_action_enlarge">Enlarge</string>
+    <string name="avium_folder_action_shrink">Shrink</string>
+    <string name="avium_folder_action_edit">Edit</string>
+    <string name="avium_folder_size_title">Folder size</string>
+    <string name="avium_folder_size_value">%1$dx%2$d</string>
 </resources>

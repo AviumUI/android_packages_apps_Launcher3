@@ -60,4 +60,20 @@
             android:title="@string/search_bar_customize" />
 
     </PreferenceScreen>
+
+    <SwitchPreferenceCompat
+        android:key="pref_sleep_gesture"
+        android:title="@string/pref_dt_gesture_title"
+        android:summary="@string/pref_dt_gesture_summary"
+        android:defaultValue="true"
+        android:persistent="true" />
+
+    <SwitchPreferenceCompat
+        android:key="pref_tablet_overview_style"
+        android:title="@string/pref_tablet_overview_style_title"
+        android:summaryOn="@string/pref_tablet_overview_style_summary_on"
+        android:summaryOff="@string/pref_tablet_overview_style_summary_off"
+        android:defaultValue="false"
+        android:persistent="true" />
+
 </androidx.preference.PreferenceScreen>

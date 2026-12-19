@@ -118,7 +118,7 @@ public class OverviewState extends LauncherState {
 
     @Override
     public int getVisibleElements(LauncherUiState launcherUiState) {
-        int elements = CLEAR_ALL_BUTTON | OVERVIEW_ACTIONS | ADD_DESK_BUTTON;
+        int elements = OVERVIEW_ACTIONS | ADD_DESK_BUTTON;
         boolean showFloatingSearch;
         DeviceProfile dp = launcherUiState.getDeviceProfileRef().getValue();
         if (dp == null) return elements;
@@ -136,7 +136,7 @@ public class OverviewState extends LauncherState {
             elements |= FLOATING_SEARCH_BAR;
         }
         if (launcherUiState.getSplitScreenUiState().isSplitSelectActive()) {
-            elements &= ~CLEAR_ALL_BUTTON & ~ADD_DESK_BUTTON;
+            elements &= ~ADD_DESK_BUTTON;
         }
         return elements;
     }

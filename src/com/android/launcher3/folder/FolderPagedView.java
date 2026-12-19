@@ -411,10 +411,7 @@ public class FolderPagedView extends PagedView<View> implements ClipPathView {
         // Update footer
         mPageIndicator.setVisibility(getPageCount() > 1 ? View.VISIBLE : View.GONE);
         mFolder.onIndicatorVisibilityChanged();
-        // Set the gravity as LEFT or RIGHT instead of START, as START depends on the actual text.
-        int horizontalGravity = getPageCount() > 1
-                ? (mIsRtl ? Gravity.RIGHT : Gravity.LEFT) : Gravity.CENTER_HORIZONTAL;
-        mFolder.getFolderName().setGravity(horizontalGravity | Gravity.CENTER_VERTICAL);
+        mFolder.getFolderName().setGravity(Gravity.CENTER);
     }
 
     /**
