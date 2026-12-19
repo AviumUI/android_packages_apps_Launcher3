@@ -147,6 +147,12 @@ public abstract class SwipeUpAnimationLogic implements
     }
 
     @UiThread
+    public void updateAviumTouchPosition(
+            float touchX, float touchY, float horizontalDisplacementPx) {
+        // Optional hook for subclasses tracking 2D finger position during swipe-up gestures.
+    }
+
+    @UiThread
     public void updateDisplacement(float displacement) {
         // We are moving in the negative x/y direction
         displacement = overrideDisplacementForTransientTaskbar(-displacement);
