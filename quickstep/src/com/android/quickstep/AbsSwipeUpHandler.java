@@ -84,6 +84,7 @@ import android.animation.ValueAnimator;
 import android.app.ActivityManager;
 import android.app.TaskInfo;
 import android.content.Context;
+import android.content.pm.ActivityInfo;
 import android.content.Intent;
 import android.content.res.Resources;
 import android.graphics.Matrix;
@@ -1369,6 +1370,37 @@ public abstract class AbsSwipeUpHandler<
         }
     }
 
+    private boolean isAviumTablet() {
+        return mDp != null && mDp.getDeviceProperties().isLargeScreen();
+    }
+
+    private boolean isAviumTaskbarPresent() {
+        return mDp != null
+                && mDp.getDeviceProperties().getTaskbarConfiguration().isTaskbarPresent();
+    }
+
+    private boolean isAviumTabletLandscapeApp() {
+        TaskInfo taskInfo = null;
+        if (mRecentsAnimationTargets != null && mGestureState != null) {
+            RemoteAnimationTarget runningTarget =
+                    mRecentsAnimationTargets.findTask(mGestureState.getTopRunningTaskId());
+            if (runningTarget != null) {
+                taskInfo = runningTarget.taskInfo;
+            }
+        }
+        if (taskInfo == null && mGestureState != null && mGestureState.getRunningTask() != null) {
+            taskInfo = mGestureState.getRunningTask().getLegacyBaseTask();
+        }
+        if (taskInfo == null || taskInfo.topActivityInfo == null) {
+            return false;
+        }
+        int screenOrientation = taskInfo.topActivityInfo.screenOrientation;
+        return screenOrientation == ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                || screenOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                || screenOrientation == ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+                || screenOrientation == ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE;
+    }
+
     private float getAviumScreenWidth() {
         return mDp != null ? Math.max(1f, mDp.getDeviceProperties().getWidthPx()) : 1080f;
     }
@@ -1473,9 +1505,11 @@ public abstract class AbsSwipeUpHandler<
             cancelAviumHoldSpeedRecheck();
             return (radialPer >= 0.88f || upPer >= 0.62f) && upPer >= AVIUM_ORB_FADE_MIN_PER;
         }
+        float armRadialThresh = isAviumTablet() ? 0.90f : AVIUM_RADIAL_ARM_THRESHOLD;
+        float minTouchXFrac = isAviumTablet() ? 0.55f : 0.45f;
         if (upPer < AVIUM_SMALL_WINDOW_INIT_PER
-                || radialPer < AVIUM_RADIAL_ARM_THRESHOLD
-                || mAviumTouchX < getAviumScreenWidth() * 0.45f) {
+                || radialPer < armRadialThresh
+                || mAviumTouchX < getAviumScreenWidth() * minTouchXFrac) {
             cancelAviumHoldSpeedRecheck();
             return false;
         }
@@ -1837,11 +1871,31 @@ public abstract class AbsSwipeUpHandler<
             float screenH = getAviumScreenHeight();
             float density = mContext != null
                     ? mContext.getResources().getDisplayMetrics().density : 1f;
-            float popupAspect = screenH >= screenW
-                    ? AVIUM_POPUP_DEFAULT_RATIO : (1f / AVIUM_POPUP_DEFAULT_RATIO);
-            float fullPinnedW = screenH >= screenW
-                    ? screenW * AVIUM_HOVER_CARD_SCALE
-                    : screenH * AVIUM_HOVER_CARD_SCALE * AVIUM_POPUP_DEFAULT_RATIO;
+            boolean tablet = isAviumTablet();
+            float popupAspect;
+            float fullPinnedW;
+            if (tablet) {
+                boolean isLandApp = isAviumTabletLandscapeApp();
+                popupAspect = isLandApp
+                        ? (1f / AVIUM_POPUP_DEFAULT_RATIO) : AVIUM_POPUP_DEFAULT_RATIO;
+                float wmFullW = (isLandApp ? 340f : 220f) * density;
+                float wmFullH = isLandApp
+                        ? (wmFullW / AVIUM_POPUP_DEFAULT_RATIO)
+                        : (wmFullW * AVIUM_POPUP_DEFAULT_RATIO);
+                float gapRight = 24f * density;
+                float gapTop = 56f * density;
+                float maxPadW = (screenW - gapRight * 2f) * 0.42f;
+                float maxPadH = (screenH - gapTop - 52f * density) * 0.56f;
+                float padFit = Math.min(1f, Math.min(
+                        maxPadW / Math.max(1f, wmFullW), maxPadH / Math.max(1f, wmFullH)));
+                fullPinnedW = wmFullW * padFit;
+            } else {
+                popupAspect = screenH >= screenW
+                        ? AVIUM_POPUP_DEFAULT_RATIO : (1f / AVIUM_POPUP_DEFAULT_RATIO);
+                fullPinnedW = screenH >= screenW
+                        ? screenW * AVIUM_HOVER_CARD_SCALE
+                        : screenH * AVIUM_HOVER_CARD_SCALE * AVIUM_POPUP_DEFAULT_RATIO;
+            }
 
             float maxCropRadius = Math.min(
                     mAviumCardCropRectF.width(), mAviumCardCropRectF.height()) * 0.45f;
@@ -1852,7 +1906,9 @@ public abstract class AbsSwipeUpHandler<
             // width = W * (1 - 0.6 * laterFriction(per / 0.5, 1, 1)), clamped at pinned width floor.
             // Inside HOLD, smoothly converge width to exact 0.96 * pinned width for seamless handoff.
             float hyperWidthScale = 1f - 0.6f * aviumLaterFriction(upPer / 0.5f, 1f, 1f);
-            float hoverW = Math.max(fullPinnedW * 0.96f, screenW * hyperWidthScale);
+            float maxHoverW = tablet ? Math.min(screenW * 0.44f, 440f * density) : screenW;
+            float hoverW = Math.max(
+                    fullPinnedW * 0.96f, Math.min(maxHoverW, screenW * hyperWidthScale));
             float hyperW = Utilities.mapRange(holdMorphT, hoverW, fullPinnedW * 0.96f);
             float cardW = Utilities.mapRange(blendT, baseW, hyperW);
 
@@ -1874,9 +1930,9 @@ public abstract class AbsSwipeUpHandler<
             // Keep pure 1:1 HyperOS finger tracking inside HOLD (no magnetic yank away from thumb
             // or sideways into sibling Recents cards).
 
-            // Expand bezel clearance to 18dp in HOLD so the 12dp frosted cradle aura always keeps
-            // a clean 6dp symmetric margin inside the display edge on all 4 sides.
-            float edgePad = Utilities.mapRange(holdMorphT, 14f, 18f) * density;
+            // Expand bezel clearance to 18dp in HOLD (24dp on tablets) so the 12dp frosted
+            // cradle aura always keeps a clean symmetric margin inside the display edge.
+            float edgePad = Utilities.mapRange(holdMorphT, 14f, tablet ? 24f : 18f) * density;
             float topInsetPx = mDp.getInsets() != null ? mDp.getInsets().top : 0f;
             float minCx = cardW * 0.5f + edgePad;
             float maxCx = Math.max(minCx, screenW - cardW * 0.5f - edgePad);
@@ -2476,7 +2532,7 @@ public abstract class AbsSwipeUpHandler<
                 pageIndicator.setAlpha(1f);
             }
         }
-        if (hotseat != null) {
+        if (hotseat != null && !isAviumTaskbarPresent()) {
             hotseat.setVisibility(View.VISIBLE);
             hotseat.setScaleX(1f);
             hotseat.setScaleY(1f);
@@ -2647,7 +2703,7 @@ public abstract class AbsSwipeUpHandler<
                     pageIndicator.setAlpha(1f);
                 }
             }
-            if (hotseat != null) {
+            if (hotseat != null && !isAviumTaskbarPresent()) {
                 hotseat.setVisibility(View.VISIBLE);
                 hotseat.setScaleX(1f);
                 hotseat.setScaleY(1f);
@@ -2773,7 +2829,7 @@ public abstract class AbsSwipeUpHandler<
                         Utilities.mapRange(dockRevealT, mAviumSavedPageIndicatorAlpha, 1f));
             }
         }
-        if (hotseat != null) {
+        if (hotseat != null && !isAviumTaskbarPresent()) {
             float hsScale = Utilities.mapRange(dockRevealT, mAviumSavedHotseatScale, 1f);
             float hsTransY = Utilities.mapRange(dockRevealT, mAviumSavedHotseatTransY, 0f);
             float hsAlpha = Utilities.mapRange(dockRevealT, mAviumSavedHotseatAlpha, 1f);
@@ -2939,7 +2995,7 @@ public abstract class AbsSwipeUpHandler<
                                 isGoingHome ? 1f : mAviumSavedPageIndicatorAlpha);
                     }
                 }
-                if (hotseat != null) {
+                if (hotseat != null && !isAviumTaskbarPresent()) {
                     hotseat.setVisibility(isGoingHome ? View.VISIBLE : mAviumSavedHotseatVis);
                     hotseat.setScaleX(isGoingHome ? 1f : mAviumSavedHotseatScale);
                     hotseat.setScaleY(isGoingHome ? 1f : mAviumSavedHotseatScale);
@@ -3059,6 +3115,7 @@ public abstract class AbsSwipeUpHandler<
                 }
             });
         }
+        mAviumFreeformOverlay.setTabletLandscapeApp(isAviumTabletLandscapeApp());
         mAviumFreeformOverlay.attachTo(dragLayer);
         return mAviumFreeformOverlay;
     }
@@ -5901,15 +5958,40 @@ public abstract class AbsSwipeUpHandler<
         final float screenW = Math.max(1f, mDp.getDeviceProperties().getAvailableWidthPx());
         final float screenH = Math.max(1f, mDp.getDeviceProperties().getAvailableHeightPx());
         if (overlay != null) {
+            overlay.setTabletLandscapeApp(isAviumTabletLandscapeApp());
             overlay.computeTopRightLandingRect(fullCropRectF, targetRectHome);
             overlay.beginReleaseAnimation();
         } else {
-            float wmFullW = screenH >= screenW
-                    ? screenW * 0.28f : screenH * 0.28f * AVIUM_POPUP_DEFAULT_RATIO;
-            float wmFullH = screenH >= screenW
-                    ? screenW * 0.28f * AVIUM_POPUP_DEFAULT_RATIO : screenH * 0.28f;
-            float startLeft = (screenW - 44f) - wmFullW + wmFullW * 0.02f;
-            float startTop = 88f + wmFullH * 0.02f;
+            float fallbackDensity = mContext != null
+                    ? mContext.getResources().getDisplayMetrics().density : 1f;
+            float wmFullW;
+            float wmFullH;
+            float gapRight;
+            float gapTop;
+            if (isAviumTablet()) {
+                boolean isLandApp = isAviumTabletLandscapeApp();
+                wmFullW = (isLandApp ? 340f : 220f) * fallbackDensity;
+                wmFullH = isLandApp
+                        ? (wmFullW / AVIUM_POPUP_DEFAULT_RATIO)
+                        : (wmFullW * AVIUM_POPUP_DEFAULT_RATIO);
+                gapRight = 24f * fallbackDensity;
+                gapTop = 56f * fallbackDensity;
+                float maxPadW = (screenW - gapRight * 2f) * 0.42f;
+                float maxPadH = (screenH - gapTop - 52f * fallbackDensity) * 0.56f;
+                float padFit = Math.min(1f, Math.min(
+                        maxPadW / Math.max(1f, wmFullW), maxPadH / Math.max(1f, wmFullH)));
+                wmFullW *= padFit;
+                wmFullH *= padFit;
+            } else {
+                wmFullW = screenH >= screenW
+                        ? screenW * 0.28f : screenH * 0.28f * AVIUM_POPUP_DEFAULT_RATIO;
+                wmFullH = screenH >= screenW
+                        ? screenW * 0.28f * AVIUM_POPUP_DEFAULT_RATIO : screenH * 0.28f;
+                gapRight = 44f;
+                gapTop = 88f;
+            }
+            float startLeft = (screenW - gapRight) - wmFullW + wmFullW * 0.02f;
+            float startTop = gapTop + wmFullH * 0.02f;
             targetRectHome.set(startLeft, startTop,
                     startLeft + wmFullW * 0.96f, startTop + wmFullH * 0.96f);
         }
