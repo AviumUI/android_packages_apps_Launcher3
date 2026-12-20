@@ -1,0 +1,55 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "a0d316fb_69f350b2",
+        "filename": "quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java",
+        "patchSetId": 2
+      },
+      "lineNbr": 2444,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-20T10:38:15Z",
+      "side": 1,
+      "message": "mAviumBackdropExitAnim 会跨越 invalidateHandlerWithLauncher() 在最近任务已可交互后继续运行长达 280ms；若用户在此期间点击空白区域、Clear All 或按返回/Home 切到 LauncherState.NORMAL（或 toHome\u003dtrue 时快速上滑进入 ALL_APPS），此处及 reapplyAviumBackdropExitFrame() 未检查 launcher.isDestroyed() 与 launcher.getStateManager().getTargetState()，会直接以旧的 BACKGROUND_APP 快照覆写 workspace/shortcuts/hotseat（置为 alpha\u003d0、View.INVISIBLE）和 stateDepth，导致主屏幕图标与底栏全部消失。建议校验当前/目标 LauncherState（或注册 StateListener），状态偏离预期时立即取消动画并仅清除 RenderEffect，不再回写过期的快照属性。",
+      "revId": "ba2569bab839e4c86908c46ec92298a24c87b972",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "af552b0c_f4b6c30e",
+        "filename": "quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java",
+        "patchSetId": 2
+      },
+      "lineNbr": 3978,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-20T10:38:15Z",
+      "side": 1,
+      "message": "此处误删了原 AOSP 的 `else if (finalEndTarget \u003d\u003d REJECT_HOME)` 分支，导致非 Avium 小窗触发（!mAviumFreeformCommitPending）的普通 REJECT_HOME 回弹丢失 ACCELERATE_DECELERATE 插值器和 Math.max(REJECT_HOME_ANIM_DURATION_MS, duration) 时长保护；建议恢复 `else if (finalEndTarget \u003d\u003d REJECT_HOME \u0026\u0026 !mAviumFreeformCommitPending)` 分支。",
+      "revId": "ba2569bab839e4c86908c46ec92298a24c87b972",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "851cb533_fe4e5cc9",
+        "filename": "quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java",
+        "patchSetId": 2
+      },
+      "lineNbr": 5457,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-20T10:38:15Z",
+      "side": 1,
+      "message": "applyScrollAndTransform() 属于每帧 60-120Hz 触发的手势热路径，每次 `new SurfaceTransaction()` 都会通过 JNI 分配 native SurfaceControl.Transaction 并写入对 task leash 的引用，但该临时事务既未 apply() 也未调用 getTransaction().close()，会导致 native 事务句柄与 SurfaceControl 引用高频堆积直至 GC 回收。建议复用成员 scratch SurfaceTransaction（每次调用前 clear()）或在 apply 后立即 close()。",
+      "revId": "ba2569bab839e4c86908c46ec92298a24c87b972",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    }
+  ]
+}
