@@ -59,7 +59,7 @@
             android:key="pref_show_qsb_on_homescreen"
             android:title="@string/title_show_search_bar"
             android:summary="@string/subtitle_show_search_bar"
-            android:defaultValue="true"
+            android:defaultValue="false"
             android:persistent="true" />
 
         <PreferenceScreen

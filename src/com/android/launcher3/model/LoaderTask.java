@@ -38,7 +38,9 @@ import android.appwidget.AppWidgetProviderInfo;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.LauncherActivityInfo;
+import android.content.pm.UserInfo;
 import android.content.pm.LauncherApps;
 import android.content.pm.PackageInstaller.SessionInfo;
 import android.content.pm.PackageManager;
@@ -48,6 +50,7 @@ import android.os.Bundle;
 import android.os.Process;
 import android.os.Trace;
 import android.os.UserHandle;
+import android.os.UserManager;
 import android.util.Log;
 import android.util.LongSparseArray;
 
@@ -620,6 +623,41 @@ public class LoaderTask implements Runnable {
         }
     }
 
+    private boolean isCloneProfile(UserHandle user) {
+        UserManager userManager = mContext.getSystemService(UserManager.class);
+        if (userManager == null) {
+            return false;
+        }
+        try {
+            UserInfo info = userManager.getUserInfo(user.getIdentifier());
+            return info != null && info.isCloneProfile();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private Set<String> loadCloneableAppsAllowList() {
+        String[] allowList = mContext.getResources()
+                .getStringArray(com.android.internal.R.array.cloneable_apps);
+        if (allowList == null || allowList.length == 0) {
+            return Collections.emptySet();
+        }
+        Set<String> allowed = new HashSet<>(allowList.length);
+        Collections.addAll(allowed, allowList);
+        return allowed;
+    }
+
+    private boolean isCloneableApp(LauncherActivityInfo app, Set<String> cloneableAllowList) {
+        ApplicationInfo appInfo = app.getApplicationInfo();
+        if (appInfo == null) {
+            return true;
+        }
+        if (!appInfo.isSystemApp() && !appInfo.isResourceOverlay()) {
+            return true;
+        }
+        return cloneableAllowList.contains(appInfo.packageName);
+    }
+
     private List<LauncherActivityInfo> loadAllApps() {
         List<LauncherActivityInfo> allActivityList = new ArrayList<>();
         // Clear the list of apps
@@ -660,9 +698,17 @@ public class LoaderTask implements Runnable {
                     isPrivateProfileQuiet = quietMode;
                 }
             }
+            // A clone profile also holds every system app, but only the user installed ones were
+            // actually cloned, see AppUtils#getCloneableAppList in Settings.
+            final boolean cloneProfile = isCloneProfile(user);
+            final Set<String> cloneableAllowList = cloneProfile
+                    ? loadCloneableAppsAllowList() : Collections.emptySet();
             // Create the ApplicationInfos
             for (int i = 0; i < apps.size(); i++) {
                 LauncherActivityInfo app = apps.get(i);
+                if (cloneProfile && !isCloneableApp(app, cloneableAllowList)) {
+                    continue;
+                }
                 AppInfo appInfo = new AppInfo(app, cachedUserInfo,
                         ApiWrapper.INSTANCE.get(mContext), mPmHelper, mAutomationRepo);
                 if (app.getApplicationInfo().isArchived) {

@@ -47,6 +47,7 @@ public class EdgeSwipeController implements TouchController {
     private float mStartX;
     private boolean mHasMoved;
     private boolean mIntercepting;
+    private boolean mLastSidebarEnabled;
 
     public EdgeSwipeController(Launcher launcher) {
         mLauncher = launcher;
@@ -74,6 +75,15 @@ public class EdgeSwipeController implements TouchController {
 
     private void updateSystemGestureExclusion() {
         View dragLayer = mLauncher.getDragLayer();
+        final boolean sidebarEnabled = android.os.SystemProperties.getBoolean(
+                "persist.avium.smart_sidebar", false);
+        mLastSidebarEnabled = sidebarEnabled;
+        if (sidebarEnabled) {
+            // The side panel owns the screen edges: leave the gesture to the system so that a
+            // swipe in + pause opens the panel instead of starting the in-app edge gesture.
+            dragLayer.setSystemGestureExclusionRects(Collections.emptyList());
+            return;
+        }
         int height = dragLayer.getHeight();
         int width = dragLayer.getWidth();
         if (height == 0 || width == 0) return;
@@ -90,6 +100,14 @@ public class EdgeSwipeController implements TouchController {
 
     @Override
     public boolean onControllerInterceptTouchEvent(MotionEvent ev) {
+        final boolean sidebarEnabled = android.os.SystemProperties.getBoolean(
+                "persist.avium.smart_sidebar", false);
+        if (sidebarEnabled != mLastSidebarEnabled) {
+            updateSystemGestureExclusion();
+        }
+        if (sidebarEnabled) {
+            return false;
+        }
         if (mAppIndexController == null) {
             return false;
         }

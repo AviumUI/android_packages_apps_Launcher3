@@ -73,7 +73,7 @@ class DeviceProfileBuilder(
     private lateinit var responsiveWorkspaceCellSpec: CalculatedCellSpec
     private lateinit var iconSizeSteps: IconSizeSteps
 
-    var showQsbInHotseat = true
+    var showQsbInHotseat = false
 
     fun setExternalDisplay(isExternalDisplay: Boolean) = apply {
         this.isExternalDisplay = isExternalDisplay

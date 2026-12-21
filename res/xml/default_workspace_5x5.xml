@@ -118,6 +118,7 @@
         launcher:x="0"
         launcher:y="4">
         <favorite launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_GALLERY;end" />
+        <favorite launcher:uri="#Intent;type=images/*;end" />
     </resolve>
 
     <resolve
@@ -134,18 +135,32 @@
         launcher:packageName="com.android.settings"
         launcher:className="com.android.settings.Settings" />
 
-    <favorite
+    <resolve
         launcher:screen="0"
         launcher:x="3"
-        launcher:y="4"
-        launcher:packageName="id.avium.aviumnotes"
-        launcher:className="id.avium.aviumnotes.MainActivity" />
+        launcher:y="4">
+        <favorite
+            launcher:packageName="id.avium.aviumnotes"
+            launcher:className="id.avium.aviumnotes.MainActivity" />
+        <favorite
+            launcher:packageName="com.android.deskclock"
+            launcher:className="com.android.deskclock.DeskClock" />
+        <favorite
+            launcher:packageName="com.android.documentsui"
+            launcher:className="com.android.documentsui.LauncherActivity" />
+        <favorite launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_FILES;end" />
+    </resolve>
 
-    <favorite
+    <resolve
         launcher:screen="0"
         launcher:x="4"
-        launcher:y="4"
-        launcher:packageName="org.exthm.featuresettings"
-        launcher:className="org.exthm.featuresettings.MainActivity" />
+        launcher:y="4">
+        <favorite
+            launcher:packageName="com.star.moment"
+            launcher:className="com.star.moment.feature.main.MainActivity" />
+        <favorite
+            launcher:packageName="com.android.deskclock"
+            launcher:className="com.android.deskclock.DeskClock" />
+    </resolve>
 
 </favorites>

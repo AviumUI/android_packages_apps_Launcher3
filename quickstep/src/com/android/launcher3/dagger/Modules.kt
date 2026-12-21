@@ -368,6 +368,7 @@ object TaskOverlayModule {
             TaskShortcutFactory.KILL_APP,
             TaskShortcutFactory.PIN,
             TaskShortcutFactory.INSTALL,
+            TaskShortcutFactory.MINI_WINDOW,
             TaskShortcutFactory.FREE_FORM,
             desktopShortcutFactory,
             externalDisplayShortcutFactory,

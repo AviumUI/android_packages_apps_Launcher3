@@ -679,6 +679,22 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
         @Override
         public void onClick(View view) {
             dismissTaskMenuView();
+            if (Flags.enableAviumBubbleStarter()) {
+                String packageName = mItemInfo.getTargetPackage();
+                if (packageName == null) {
+                    Log.w(TAG, "Bubble launch failed: no package");
+                    return;
+                }
+                Intent broadcast = new Intent("org.avium.LAUNCH_BUBBLE");
+                broadcast.putExtra("package_name", packageName);
+                broadcast.putExtra(Intent.EXTRA_USER_HANDLE, mItemInfo.user.getIdentifier());
+                broadcast.setPackage("com.android.systemui");
+                broadcast.addFlags(Intent.FLAG_RECEIVER_INCLUDE_BACKGROUND);
+                Context context = view.getContext();
+                context.sendBroadcastAsUser(broadcast, UserHandle.ALL);
+                return;
+            }
+            // Fallback to Launcher-provided BubbleStarter.
             if (mStarter == null) {
                 Log.w(TAG, "starter null!");
                 return;

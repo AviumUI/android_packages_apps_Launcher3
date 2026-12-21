@@ -17,6 +17,8 @@
 package com.android.quickstep;
 
 import static android.app.WindowConfiguration.WINDOWING_MODE_FREEFORM;
+import static android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN;
+import static android.app.WindowConfiguration.WINDOWING_MODE_MINI_WINDOW_EXT;
 import static android.content.Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS;
 import static android.view.Display.DEFAULT_DISPLAY;
 
@@ -26,9 +28,15 @@ import static com.android.launcher3.util.SplitConfigurationOptions.STAGE_POSITIO
 import android.app.ActivityManager;
 import android.app.ActivityOptions;
 import android.app.IActivityManager;
+import android.content.Intent;
 import android.graphics.Rect;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.RemoteException;
+import android.os.SystemProperties;
+import android.os.UserHandle;
 import android.provider.Settings;
+import android.util.Log;
 import android.view.View;
 import android.widget.Toast;
 import android.view.WindowInsets;
@@ -334,6 +342,119 @@ public interface TaskShortcutFactory {
                     && !DesktopModeStatus.canEnterDesktopMode(container.asContext());
         }
     };
+
+    TaskShortcutFactory MINI_WINDOW = new TaskShortcutFactory() {
+        @Override
+        public List<SystemShortcut> getShortcuts(RecentsViewContainer container,
+                TaskContainer taskContainer) {
+            final Task task = taskContainer.getTask();
+            if (!task.isDockable) {
+                return null;
+            }
+            if (MiniWindowSystemShortcut.resolveLaunchMode(container)
+                    == MiniWindowSystemShortcut.LAUNCH_FULLSCREEN) {
+                return null;
+            }
+            return Collections.singletonList(new MiniWindowSystemShortcut(
+                    R.drawable.ic_caption_desktop_button_foreground,
+                    R.string.recent_task_option_mini_window, container, taskContainer));
+        }
+    };
+
+    /**
+     * Opens a recent task according to the Avium popup view mode.
+     */
+    class MiniWindowSystemShortcut extends SystemShortcut<RecentsViewContainer> {
+        private static final String TAG = "MiniWindowSystemShortcut";
+        private static final String POPUP_VIEW_PROPERTY = "persist.avium.popup_view";
+        private static final String POPUP_VIEW_BUBBLE = "bubble";
+        private static final String POPUP_VIEW_FREE_WINDOW = "free window";
+        private static final String ACTION_LAUNCH_BUBBLE = "org.avium.LAUNCH_BUBBLE";
+        private static final int LAUNCH_MINI_WINDOW = 0;
+        private static final int LAUNCH_BUBBLE = 1;
+        private static final int LAUNCH_FULLSCREEN = 2;
+
+        private final TaskContainer mTaskContainer;
+
+        MiniWindowSystemShortcut(int iconRes, int textRes, RecentsViewContainer container,
+                TaskContainer taskContainer) {
+            super(iconRes, textRes, container, taskContainer.getItemInfo(),
+                    taskContainer.getTaskView());
+            mTaskContainer = taskContainer;
+        }
+
+        @Override
+        public void onClick(View view) {
+            dismissTaskMenuView();
+            final RecentsView rv = mTarget.getOverviewPanel();
+            if (rv == null) {
+                startTask();
+                return;
+            }
+            rv.finishRecentsAnimation(true /* toHome */, false /* shouldPip */, () -> {
+                mTarget.returnToHomescreenAfterFreeformShortcut();
+                final Handler handler = rv.getHandler();
+                if (handler != null) {
+                    handler.post(this::startTask);
+                } else {
+                    new Handler(Looper.getMainLooper()).post(this::startTask);
+                }
+            });
+        }
+
+        static int resolveLaunchMode(RecentsViewContainer container) {
+            final String popupView = SystemProperties.get(POPUP_VIEW_PROPERTY, "");
+            if (POPUP_VIEW_BUBBLE.equals(popupView)) {
+                return LAUNCH_BUBBLE;
+            }
+            if (POPUP_VIEW_FREE_WINDOW.equals(popupView)) {
+                return LAUNCH_MINI_WINDOW;
+            }
+            final int fallback = Settings.System.getInt(container.asContext().getContentResolver(),
+                    "smart_sidebar_launch_mode", LAUNCH_MINI_WINDOW);
+            return fallback >= LAUNCH_MINI_WINDOW && fallback <= LAUNCH_FULLSCREEN
+                    ? fallback : LAUNCH_MINI_WINDOW;
+        }
+
+        private void startTask() {
+            final Task task = mTaskContainer.getTask();
+            final String popupView = SystemProperties.get(POPUP_VIEW_PROPERTY, "");
+            final int launchMode = resolveLaunchMode(mTarget);
+            if (launchMode == LAUNCH_BUBBLE) {
+                startBubble(task);
+                return;
+            }
+
+            final ActivityOptions options = ActivityOptions.makeBasic();
+            options.setLaunchWindowingMode(launchMode == LAUNCH_MINI_WINDOW
+                    ? WINDOWING_MODE_MINI_WINDOW_EXT : WINDOWING_MODE_FULLSCREEN);
+            if (!ActivityManagerWrapper.getInstance().startActivityFromRecents(
+                    task.key.id, options)) {
+                Log.w(TAG, "Unable to start task " + task.key.id + " with mode " + popupView);
+                return;
+            }
+            mTarget.getStatsLogManager().logger()
+                    .withItemInfo(mTaskContainer.getItemInfo())
+                    .log(LAUNCHER_SYSTEM_SHORTCUT_FREE_FORM_TAP);
+        }
+
+        private void startBubble(Task task) {
+            final String packageName = task.key.getPackageName();
+            if (packageName == null) {
+                Log.w(TAG, "Unable to bubble task " + task.key.id + ": no package");
+                return;
+            }
+            final Intent broadcast = new Intent(ACTION_LAUNCH_BUBBLE);
+            broadcast.putExtra("package_name", packageName);
+            broadcast.putExtra(Intent.EXTRA_USER_HANDLE, task.key.userId);
+            broadcast.setPackage("com.android.systemui");
+            broadcast.addFlags(Intent.FLAG_RECEIVER_INCLUDE_BACKGROUND);
+            mTarget.asContext().sendBroadcastAsUser(broadcast, UserHandle.SYSTEM);
+            mTarget.getStatsLogManager().logger()
+                    .withItemInfo(mTaskContainer.getItemInfo())
+                    .log(LAUNCHER_SYSTEM_SHORTCUT_FREE_FORM_TAP);
+        }
+    }
 
     TaskShortcutFactory PIN = new TaskShortcutFactory() {
         @Override
