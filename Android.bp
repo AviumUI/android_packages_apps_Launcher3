@@ -200,6 +200,7 @@ android_library {
         "launcher-dagger-qualifiers",
         "launcher-executor-qualifiers",
         "launcher-executors-module",
+        "libGoogleFeed",
         "tinypinyin",
         "tinypinyin-android-asset-lexicons",
         "tinypinyin-lexicons-android-cncity",
@@ -434,6 +435,11 @@ prebuilt_etc {
     sub_dir: "permissions",
     src: "com.android.launcher3-extra.xml",
     filename_from_src: true,
+}
+
+java_import {
+    name: "libGoogleFeed",
+    jars: ["libs/libGoogleFeed.jar"],
 }
 
 java_import {
