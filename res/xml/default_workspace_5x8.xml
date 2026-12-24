@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Copyright (C) 2021 The Android Open Source Project
+<!-- Copyright (C) 2009 The Android Open Source Project
+     Copyright (C) 2025-2026 The AviumUI Project
 
      Licensed under the Apache License, Version 2.0 (the "License");
      you may not use this file except in compliance with the License.
@@ -14,24 +15,43 @@
      limitations under the License.
 -->
 
-<favorites xmlns:launcher="http://schemas.android.com/apk/res-auto/com.android.launcher3">
+<favorites xmlns:launcher="http://schemas.android.com/apk/res-auto">
 
     <!-- Hotseat (We use the screen as the position of the item in the hotseat) -->
-    <!-- Mail Calendar Gallery Store Internet Camera -->
+    <!-- Mail/Contacts Calendar Gallery Store/Clock Browser Camera -->
     <resolve
         launcher:container="-101"
         launcher:screen="0"
         launcher:x="0"
-        launcher:y="0" >
+        launcher:y="0">
         <favorite launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_EMAIL;end" />
         <favorite launcher:uri="mailto:" />
+        <favorite
+            launcher:packageName="org.avium.contacts"
+            launcher:className="org.avium.contacts.ContactsActivity" />
+        <favorite
+            launcher:packageName="com.google.android.contacts"
+            launcher:className="com.android.contacts.activities.PeopleActivity" />
+        <favorite
+            launcher:packageName="com.android.contacts"
+            launcher:className="com.android.contacts.activities.PeopleActivity" />
+        <favorite launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_CONTACTS;end" />
     </resolve>
 
     <resolve
         launcher:container="-101"
         launcher:screen="1"
         launcher:x="1"
-        launcher:y="0" >
+        launcher:y="0">
+        <favorite
+            launcher:packageName="org.avium.calendar"
+            launcher:className="org.avium.calendar.CalendarActivity" />
+        <favorite
+            launcher:packageName="com.google.android.calendar"
+            launcher:className="com.android.calendar.AllInOneActivity" />
+        <favorite
+            launcher:packageName="com.android.calendar"
+            launcher:className="com.android.calendar.AllInOneActivity" />
         <favorite launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_CALENDAR;end" />
     </resolve>
 
@@ -39,7 +59,16 @@
         launcher:container="-101"
         launcher:screen="2"
         launcher:x="2"
-        launcher:y="0" >
+        launcher:y="0">
+        <favorite
+            launcher:packageName="org.avium.gallery"
+            launcher:className="org.avium.gallery.GalleryActivity" />
+        <favorite
+            launcher:packageName="com.google.android.apps.photos"
+            launcher:className="com.google.android.apps.photos.home.HomeActivity" />
+        <favorite
+            launcher:packageName="com.android.gallery3d"
+            launcher:className="com.android.gallery3d.app.GalleryActivity" />
         <favorite launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_GALLERY;end" />
         <favorite launcher:uri="#Intent;type=images/*;end" />
     </resolve>
@@ -48,27 +77,55 @@
         launcher:container="-101"
         launcher:screen="3"
         launcher:x="3"
-        launcher:y="0" >
+        launcher:y="0">
+        <favorite
+            launcher:packageName="com.android.vending"
+            launcher:className="com.android.vending.AssetBrowserActivity" />
         <favorite launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_MARKET;end" />
         <favorite launcher:uri="market://details?id=com.android.launcher" />
+        <favorite
+            launcher:packageName="org.avium.clock"
+            launcher:className="org.avium.clock.ClockActivity" />
+        <favorite
+            launcher:packageName="com.google.android.deskclock"
+            launcher:className="com.android.deskclock.DeskClock" />
+        <favorite
+            launcher:packageName="com.android.deskclock"
+            launcher:className="com.android.deskclock.DeskClock" />
     </resolve>
 
     <resolve
         launcher:container="-101"
         launcher:screen="4"
         launcher:x="4"
-        launcher:y="0" >
+        launcher:y="0">
         <favorite
-            launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_BROWSER;end" />
-        <favorite launcher:uri="http://www.example.com/" />
+            launcher:packageName="mark.via.gp"
+            launcher:className="mark.via.Shell" />
+        <favorite
+            launcher:packageName="mark.via"
+            launcher:className="mark.via.Shell" />
+        <favorite
+            launcher:packageName="com.android.chrome"
+            launcher:className="com.google.android.apps.chrome.Main" />
+        <favorite launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_BROWSER;end" />
+        <favorite launcher:uri="http://example.com/" />
     </resolve>
 
-    <!-- Resolve camera intent if GoogleCamera is not available e.g. on emulator -->
     <resolve
         launcher:container="-101"
         launcher:screen="5"
         launcher:x="5"
-        launcher:y="0" >
+        launcher:y="0">
+        <favorite
+            launcher:packageName="org.avium.camera"
+            launcher:className="org.avium.camera.CameraActivity" />
+        <favorite
+            launcher:packageName="com.google.android.GoogleCamera"
+            launcher:className="com.android.camera.CameraLauncher" />
+        <favorite
+            launcher:packageName="com.android.camera2"
+            launcher:className="com.android.camera.CameraLauncher" />
         <favorite launcher:uri="#Intent;action=android.media.action.STILL_IMAGE_CAMERA;end" />
         <favorite launcher:uri="#Intent;action=android.intent.action.CAMERA_BUTTON;end" />
     </resolve>

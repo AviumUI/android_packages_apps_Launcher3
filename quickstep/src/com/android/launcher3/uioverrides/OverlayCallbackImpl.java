@@ -55,6 +55,7 @@ public class OverlayCallbackImpl
     private static final String KEY_ENABLE_MINUS_ONE = "pref_enable_minus_one";
 
     private final Launcher mLauncher;
+    private final SharedPreferences mPrefs;
     private final LauncherClient mClient;
     @Nullable
     private final View mDecorView;
@@ -64,11 +65,10 @@ public class OverlayCallbackImpl
     private boolean mDestroyed = false;
 
     public OverlayCallbackImpl(Launcher launcher) {
-        SharedPreferences prefs = LauncherPrefs.getPrefs(launcher);
-
         mLauncher = launcher;
-        mClient = new LauncherClient(mLauncher, this, getClientOptions(prefs));
-        prefs.registerOnSharedPreferenceChangeListener(this);
+        mPrefs = LauncherPrefs.getPrefs(launcher);
+        mClient = new LauncherClient(mLauncher, this, getClientOptions(mPrefs));
+        mPrefs.registerOnSharedPreferenceChangeListener(this);
         mLauncher.registerActivityLifecycleCallbacks(this);
         mLauncher.addOnDeviceProfileChangeListener(this);
         mDecorView = mLauncher.getWindow() != null ? mLauncher.getWindow().getDecorView() : null;
@@ -78,11 +78,19 @@ public class OverlayCallbackImpl
                 mClient.onAttachedToWindow();
             }
         }
+        if (mLauncher.isStarted()) {
+            mClient.onStart();
+        }
+        if (mLauncher.hasBeenResumed()) {
+            mClient.onResume();
+        }
     }
 
     @Override
     public void onDeviceProvideChanged() {
-        mClient.reattachOverlay();
+        if (!mDestroyed) {
+            mClient.reattachOverlay();
+        }
     }
 
     @Override
@@ -94,12 +102,16 @@ public class OverlayCallbackImpl
 
     @Override
     public void onAttachedToWindow() {
-        mClient.onAttachedToWindow();
+        if (!mDestroyed) {
+            mClient.onAttachedToWindow();
+        }
     }
 
     @Override
     public void onDetachedFromWindow() {
-        mClient.onDetachedFromWindow();
+        if (!mDestroyed) {
+            mClient.onDetachedFromWindow();
+        }
     }
 
     @Override
@@ -123,37 +135,51 @@ public class OverlayCallbackImpl
 
     @Override
     public void openOverlay() {
-        mClient.showOverlay(true);
+        if (!mDestroyed) {
+            mClient.showOverlay(true);
+        }
     }
 
     @Override
     public void hideOverlay(boolean animate) {
-        mClient.hideOverlay(animate);
+        if (!mDestroyed) {
+            mClient.hideOverlay(animate);
+        }
     }
 
     @Override
     public void hideOverlay(int duration) {
-        mClient.hideOverlay(duration);
+        if (!mDestroyed) {
+            mClient.hideOverlay(duration);
+        }
     }
 
     @Override
     public void onActivityStarted() {
-        mClient.onStart();
+        if (!mDestroyed) {
+            mClient.onStart();
+        }
     }
 
     @Override
     public void onActivityResumed() {
-        mClient.onResume();
+        if (!mDestroyed) {
+            mClient.onResume();
+        }
     }
 
     @Override
     public void onActivityPaused() {
-        mClient.onPause();
+        if (!mDestroyed) {
+            mClient.onPause();
+        }
     }
 
     @Override
     public void onActivityStopped() {
-        mClient.onStop();
+        if (!mDestroyed) {
+            mClient.onStop();
+        }
     }
 
     @Override
@@ -210,7 +236,7 @@ public class OverlayCallbackImpl
         if (mDecorView != null) {
             mDecorView.removeOnAttachStateChangeListener(this);
         }
-        mLauncher.getSharedPrefs().unregisterOnSharedPreferenceChangeListener(this);
+        mPrefs.unregisterOnSharedPreferenceChangeListener(this);
         mClient.onDestroy();
     }
 
@@ -238,17 +264,23 @@ public class OverlayCallbackImpl
 
     @Override
     public void onScrollInteractionBegin() {
-        mClient.startMove();
+        if (!mDestroyed) {
+            mClient.startMove();
+        }
     }
 
     @Override
     public void onScrollInteractionEnd() {
-        mClient.endMove();
+        if (!mDestroyed) {
+            mClient.endMove();
+        }
     }
 
     @Override
     public void onScrollChange(float progress, boolean rtl) {
-        mClient.updateMove(progress);
+        if (!mDestroyed) {
+            mClient.updateMove(progress);
+        }
     }
 
     @Override

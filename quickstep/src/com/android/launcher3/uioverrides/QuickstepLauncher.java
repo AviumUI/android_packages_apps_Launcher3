@@ -728,6 +728,13 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
             recentsView.destroy();
         }
 
+        if (getAppsView() != null) {
+            getAppsView().getAppsStore().removeUpdateListener(this);
+        }
+        if (mFolderWorkspaceAnimator != null) {
+            mFolderWorkspaceAnimator.cancel();
+            mFolderWorkspaceAnimator = null;
+        }
         if (mDepthController != null) {
             mDepthController.dispose();
         }
@@ -1865,17 +1872,25 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
 
     @Override
     public void onAppsUpdated() {
-        if (mShouldUpdateSuspensions) {
+        if (mShouldUpdateSuspensions && getAppsView() != null) {
             mShouldUpdateSuspensions = false;
-            updateSuspensions();
+            final com.android.launcher3.model.data.AppInfo[] apps =
+                    getAppsView().getAppsStore().getApps();
+            if (apps == null || apps.length == 0) {
+                return;
+            }
+            final Context appContext = getApplicationContext();
+            final String selfPackage = getPackageName();
+            UI_HELPER_EXECUTOR.execute(() -> updateSuspensions(appContext, selfPackage, apps));
         }
     }
 
-    private void updateSuspensions() {
+    private void updateSuspensions(Context appContext, String selfPackage,
+            com.android.launcher3.model.data.AppInfo[] apps) {
         final Map<UserHandle, List<String>> pausedAppsByUser =
-                Stream.of(getAppsView().getAppsStore().getApps())
-                        .filter(i -> i.getTargetPackage() != null
-                                && getPackageName().equals(
+                Stream.of(apps)
+                        .filter(i -> i != null && i.getTargetPackage() != null
+                                && selfPackage.equals(
                                         getSuspendingPackage(i.getTargetPackage(), i.user)))
                         .collect(Collectors.groupingBy((ItemInfo item) -> item.user,
                                 Collectors.mapping(ItemInfo::getTargetPackage,
@@ -1886,7 +1901,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                     "Re-suspending apps to update suspend dialogs for user " + targetUser
                             + ": " + packages);
             try {
-                WellbeingModel.suspendPackages(this, packages, targetUser);
+                WellbeingModel.suspendPackages(appContext, packages, targetUser);
             } catch (Exception e) {
                 Log.e(Launcher.TAG, "Failed to re-suspend packages for user " + targetUser + "!",
                         e);

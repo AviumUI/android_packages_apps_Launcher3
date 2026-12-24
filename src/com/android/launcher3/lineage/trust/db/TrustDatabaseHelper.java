@@ -24,6 +24,9 @@ import android.database.sqlite.SQLiteOpenHelper;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import java.util.HashSet;
+import java.util.Set;
+
 public class TrustDatabaseHelper extends SQLiteOpenHelper {
     private static final int DATABASE_VERSION = 1;
     private static final String DATABASE_NAME = "trust_apps_db";
@@ -37,13 +40,18 @@ public class TrustDatabaseHelper extends SQLiteOpenHelper {
     @Nullable
     private static TrustDatabaseHelper sSingleton;
 
+    private final Object mCacheLock = new Object();
+    private boolean mCacheLoaded;
+    private final Set<String> mHiddenPackages = new HashSet<>();
+    private final Set<String> mProtectedPackages = new HashSet<>();
+
     private TrustDatabaseHelper(@NonNull Context context) {
-        super(context, DATABASE_NAME, null, DATABASE_VERSION);
+        super(context.getApplicationContext(), DATABASE_NAME, null, DATABASE_VERSION);
     }
 
     public static synchronized TrustDatabaseHelper getInstance(@NonNull Context context) {
         if (sSingleton == null) {
-            sSingleton = new TrustDatabaseHelper(context);
+            sSingleton = new TrustDatabaseHelper(context.getApplicationContext());
         }
 
         return sSingleton;
@@ -65,6 +73,40 @@ public class TrustDatabaseHelper extends SQLiteOpenHelper {
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
     }
 
+    private void ensureCacheLoadedLocked() {
+        if (mCacheLoaded) {
+            return;
+        }
+        mHiddenPackages.clear();
+        mProtectedPackages.clear();
+        try {
+            SQLiteDatabase db = getReadableDatabase();
+            String[] columns = new String[]{KEY_PKGNAME, KEY_HIDDEN, KEY_PROTECTED};
+            try (Cursor cursor = db.query(TABLE_NAME, columns,
+                    KEY_HIDDEN + " = 1 OR " + KEY_PROTECTED + " = 1",
+                    null, null, null, null)) {
+                int pkgIdx = cursor.getColumnIndex(KEY_PKGNAME);
+                int hiddenIdx = cursor.getColumnIndex(KEY_HIDDEN);
+                int protectedIdx = cursor.getColumnIndex(KEY_PROTECTED);
+                while (cursor.moveToNext()) {
+                    String pkg = cursor.getString(pkgIdx);
+                    if (pkg == null) {
+                        continue;
+                    }
+                    if (cursor.getInt(hiddenIdx) == 1) {
+                        mHiddenPackages.add(pkg);
+                    }
+                    if (cursor.getInt(protectedIdx) == 1) {
+                        mProtectedPackages.add(pkg);
+                    }
+                }
+            }
+            mCacheLoaded = true;
+        } catch (Exception e) {
+            // Leave cache unloaded so next access retries once DB is available
+        }
+    }
+
     public void addHiddenApp(@NonNull String packageName) {
         if (isPackageHidden(packageName)) {
             return;
@@ -79,12 +121,17 @@ public class TrustDatabaseHelper extends SQLiteOpenHelper {
             values.put(KEY_HIDDEN, 1);
 
             int rows = db.update(TABLE_NAME, values, KEY_PKGNAME + " = ?",
-                    new String[]{KEY_PKGNAME});
-            if (rows != 1) {
+                    new String[]{packageName});
+            if (rows < 1) {
                 // Entry doesn't exist, create a new one
                 db.insertOrThrow(TABLE_NAME, null, values);
             }
             db.setTransactionSuccessful();
+            synchronized (mCacheLock) {
+                if (mCacheLoaded) {
+                    mHiddenPackages.add(packageName);
+                }
+            }
         } catch (Exception e) {
             // Ignored
         } finally {
@@ -106,19 +153,23 @@ public class TrustDatabaseHelper extends SQLiteOpenHelper {
             values.put(KEY_PROTECTED, 1);
 
             int rows = db.update(TABLE_NAME, values, KEY_PKGNAME + " = ?",
-                    new String[]{KEY_PKGNAME});
-            if (rows != 1) {
+                    new String[]{packageName});
+            if (rows < 1) {
                 // Entry doesn't exist, create a new one
                 db.insertOrThrow(TABLE_NAME, null, values);
             }
             db.setTransactionSuccessful();
+            synchronized (mCacheLock) {
+                if (mCacheLoaded) {
+                    mProtectedPackages.add(packageName);
+                }
+            }
         } catch (Exception e) {
             // Ignored
         } finally {
             db.endTransaction();
         }
     }
-
 
     public void removeHiddenApp(@NonNull String packageName) {
         if (!isPackageHidden(packageName)) {
@@ -134,6 +185,11 @@ public class TrustDatabaseHelper extends SQLiteOpenHelper {
 
             db.update(TABLE_NAME, values, KEY_PKGNAME + " = ?", new String[]{packageName});
             db.setTransactionSuccessful();
+            synchronized (mCacheLock) {
+                if (mCacheLoaded) {
+                    mHiddenPackages.remove(packageName);
+                }
+            }
         } catch (Exception e) {
             // Ignored
         } finally {
@@ -155,6 +211,11 @@ public class TrustDatabaseHelper extends SQLiteOpenHelper {
 
             db.update(TABLE_NAME, values, KEY_PKGNAME + " = ?", new String[]{packageName});
             db.setTransactionSuccessful();
+            synchronized (mCacheLock) {
+                if (mCacheLoaded) {
+                    mProtectedPackages.remove(packageName);
+                }
+            }
         } catch (Exception e) {
             // Ignored
         } finally {
@@ -163,40 +224,16 @@ public class TrustDatabaseHelper extends SQLiteOpenHelper {
     }
 
     public boolean isPackageHidden(@NonNull String packageName) {
-        String query = String.format("SELECT * FROM %s WHERE %s = ? AND %s = ?", TABLE_NAME,
-                KEY_PKGNAME, KEY_HIDDEN);
-        SQLiteDatabase db = getReadableDatabase();
-        Cursor cursor = db.rawQuery(query, new String[]{packageName, String.valueOf(1)});
-        boolean result = false;
-        try {
-            result = cursor.getCount() != 0;
-        } catch (Exception e) {
-            // Ignored
-        } finally {
-            if (cursor != null && !cursor.isClosed()) {
-                cursor.close();
-            }
+        synchronized (mCacheLock) {
+            ensureCacheLoadedLocked();
+            return mHiddenPackages.contains(packageName);
         }
-
-        return result;
     }
 
     public boolean isPackageProtected(@NonNull String packageName) {
-        String query = String.format("SELECT * FROM %s WHERE %s = ? AND %s = ?", TABLE_NAME,
-                KEY_PKGNAME, KEY_PROTECTED);
-        SQLiteDatabase db = getReadableDatabase();
-        Cursor cursor = db.rawQuery(query, new String[]{packageName, String.valueOf(1)});
-        boolean result = false;
-        try {
-            result = cursor.getCount() != 0;
-        } catch (Exception e) {
-            // Ignored
-        } finally {
-            if (cursor != null && !cursor.isClosed()) {
-                cursor.close();
-            }
+        synchronized (mCacheLock) {
+            ensureCacheLoadedLocked();
+            return mProtectedPackages.contains(packageName);
         }
-
-        return result;
     }
 }

@@ -101,13 +101,16 @@ class TrustAppsAdapter extends RecyclerView.Adapter<TrustAppsAdapter.ViewHolder>
             mProtectedView.setVisibility(hasSecureKeyguard ? View.VISIBLE : View.GONE);
 
             mHiddenView.setOnClickListener(v -> {
+                int position = getAdapterPosition();
+                if (position == RecyclerView.NO_POSITION || position >= mList.size()) {
+                    return;
+                }
                 component.invertVisibility();
 
                 mHiddenView.setImageResource(component.isHidden() ?
                         R.drawable.avd_hidden_lock : R.drawable.avd_hidden_unlock);
                 AnimatedVectorDrawable avd = (AnimatedVectorDrawable) mHiddenView.getDrawable();
 
-                int position = getAdapterPosition();
                 if (Build.VERSION.SDK_INT > Build.VERSION_CODES.M) {
                     avd.registerAnimationCallback(new Animatable2.AnimationCallback() {
                         @Override
@@ -123,13 +126,16 @@ class TrustAppsAdapter extends RecyclerView.Adapter<TrustAppsAdapter.ViewHolder>
             });
 
             mProtectedView.setOnClickListener(v -> {
+                int position = getAdapterPosition();
+                if (position == RecyclerView.NO_POSITION || position >= mList.size()) {
+                    return;
+                }
                 component.invertProtection();
 
                 mProtectedView.setImageResource(component.isProtected() ?
                         R.drawable.avd_protected_lock : R.drawable.avd_protected_unlock);
                 AnimatedVectorDrawable avd = (AnimatedVectorDrawable) mProtectedView.getDrawable();
 
-                int position = getAdapterPosition();
                 if (Build.VERSION.SDK_INT > Build.VERSION_CODES.M) {
                     avd.registerAnimationCallback(new Animatable2.AnimationCallback() {
                         @Override
@@ -156,6 +162,9 @@ class TrustAppsAdapter extends RecyclerView.Adapter<TrustAppsAdapter.ViewHolder>
         }
 
         private void updateList(int position, TrustComponent component) {
+            if (position < 0 || position >= mList.size()) {
+                return;
+            }
             mList.set(position, component);
             notifyItemChanged(position);
         }

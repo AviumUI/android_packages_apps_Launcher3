@@ -111,10 +111,18 @@ public class RotationHelper implements DeviceProfile.OnDeviceProfileChangeListen
                 new Handler(UI_HELPER_EXECUTOR.getLooper(), this::setOrientationAsync);
         mForceAllowRotation = LauncherPrefs.ALLOW_ROTATION.get(activity);
         mAllowRotationListener = key -> {
+            if (!ALLOW_ROTATION_PREFERENCE_KEY.equals(key)) {
+                return;
+            }
             mForceAllowRotation = LauncherPrefs.ALLOW_ROTATION.get(mActivity);
             if (!mDestroyed) {
-                setIgnoreAutoRotateSettings(
-                        mActivity.getDeviceProfile().getDeviceProperties().isLargeScreen());
+                DeviceProfile dp = mActivity.getDeviceProfile();
+                boolean isLargeScreen = dp != null
+                        ? dp.getDeviceProperties().isLargeScreen()
+                        : DisplayController.INSTANCE.get(mActivity).getInfo()
+                                .isLargeScreen(DisplayController.INSTANCE.get(mActivity)
+                                        .getInfo().realBounds);
+                setIgnoreAutoRotateSettings(isLargeScreen);
                 notifyChange();
             }
         };
@@ -144,7 +152,8 @@ public class RotationHelper implements DeviceProfile.OnDeviceProfileChangeListen
 
     private void onIgnoreAutoRotateChanged(boolean ignoreAutoRotateSettings) {
         if (mDestroyed) return;
-        if (mIgnoreAutoRotateSettings != ignoreAutoRotateSettings) {
+        boolean effective = ignoreAutoRotateSettings || mForceAllowRotation;
+        if (mIgnoreAutoRotateSettings != effective) {
             setIgnoreAutoRotateSettings(ignoreAutoRotateSettings);
             notifyChange();
         }

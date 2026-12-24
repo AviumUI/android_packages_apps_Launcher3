@@ -77,12 +77,13 @@ public class TrustComponent {
 
         TrustComponent otherComponent = (TrustComponent) other;
         return otherComponent.getPackageName().equals(mPackageName) &&
-                otherComponent.isHidden() == mIsHidden;
+                otherComponent.isHidden() == mIsHidden &&
+                otherComponent.isProtected() == mIsProtected;
     }
 
     @Override
     public int hashCode() {
-        return mPackageName.hashCode() + (mIsHidden ? 1 : 0);
+        return mPackageName.hashCode() + (mIsHidden ? 1 : 0) + (mIsProtected ? 2 : 0);
     }
 
     public enum Kind {

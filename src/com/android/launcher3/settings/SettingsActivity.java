@@ -352,9 +352,13 @@ public class SettingsActivity extends FragmentActivity
          * will remove that preference from the list.
          */
         protected boolean initPreference(Preference preference) {
+            String key = preference.getKey();
+            if (key == null) {
+                return true;
+            }
             LauncherDisplayInfo info = DisplayController.INSTANCE.get(getContext()).getInfo();
             LauncherApps launcherApps = getContext().getSystemService(LauncherApps.class);
-            switch (preference.getKey()) {
+            switch (key) {
                 case NOTIFICATION_DOTS_PREFERENCE_KEY:
                     return getContext().getResources()
                             .getBoolean(R.bool.config_notification_dots_enabled);
@@ -371,17 +375,32 @@ public class SettingsActivity extends FragmentActivity
                             launcherApps.isPackageEnabled(SEARCH_PACKAGE, myUserHandle());
                 case KEY_TRUST_APPS:
                     preference.setOnPreferenceClickListener(p -> {
-                        LineageUtils.showLockScreen(getActivity(),
-                                getString(R.string.trust_apps_manager_name), () -> {
-                            Intent intent = new Intent(getActivity(), TrustAppsActivity.class);
-                            startActivity(intent);
+                        Activity activity = getActivity();
+                        if (activity == null || activity.isFinishing()) {
+                            return true;
+                        }
+                        LineageUtils.showLockScreen(activity,
+                                getString(R.string.trust_apps_auth_manager), () -> {
+                            Activity currentActivity = getActivity();
+                            if (currentActivity == null || currentActivity.isFinishing()) {
+                                return;
+                            }
+                            Intent intent = new Intent(currentActivity, TrustAppsActivity.class);
+                            currentActivity.startActivity(intent);
                         });
                         return true;
                     });
                     return true;
-                case KEY_SUGGESTIONS:
-                    return launcherApps != null &&
-                            launcherApps.isPackageEnabled(SUGGESTIONS_PACKAGE, myUserHandle());
+                case KEY_SUGGESTIONS: {
+                    if (launcherApps == null
+                            || !launcherApps.isPackageEnabled(SUGGESTIONS_PACKAGE, myUserHandle())) {
+                        return false;
+                    }
+                    Intent suggestionsIntent = preference.getIntent();
+                    return suggestionsIntent != null
+                            && suggestionsIntent.resolveActivity(
+                                    getContext().getPackageManager()) != null;
+                }
                 case DEVELOPER_OPTIONS_KEY:
                     return mDeveloperOptionsEnabled;
                 case FIXED_LANDSCAPE_MODE:

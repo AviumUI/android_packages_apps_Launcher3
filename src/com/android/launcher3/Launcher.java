@@ -2054,7 +2054,10 @@ public class Launcher extends StatefulActivity<LauncherState>
     }
 
     public void startActivitySafelyAuth(View v, Intent intent, ItemInfo item) {
-        LineageUtils.showLockScreen(this, getString(R.string.trust_apps_manager_name), () -> {
+        String title = (item != null && !TextUtils.isEmpty(item.title))
+                ? getString(R.string.trust_apps_auth_open_app, item.title)
+                : getString(R.string.trust_apps_manager_name);
+        LineageUtils.showLockScreen(this, title, () -> {
             startActivitySafely(v, intent, item);
         });
     }

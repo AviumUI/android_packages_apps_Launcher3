@@ -63,10 +63,10 @@ class XmlElement(private val parser: XmlPullParser) {
      * anonymous attribute.
      */
     operator fun get(attr: String): String? =
-        parser.getAttributeValue(
-            "http://schemas.android.com/apk/res-auto/com.android.launcher3",
-            attr,
-        ) ?: parser.getAttributeValue(null, attr)
+        parser.getAttributeValue(RES_AUTO_NS, attr)
+            ?: parser.getAttributeValue(RES_AUTO_LAUNCHER_NS, attr)
+            ?: parser.getAttributeValue(RES_LAUNCHER_NS, attr)
+            ?: parser.getAttributeValue(null, attr)
 
     @Throws(XmlPullParserException::class)
     fun getAsInt(attr: String): Int =
@@ -78,16 +78,11 @@ class XmlElement(private val parser: XmlPullParser) {
      */
     fun getResource(attr: String, defaultValue: Int): Int {
         val attrs = Xml.asAttributeSet(parser)
-        var value =
-            attrs.getAttributeResourceValue(
-                "http://schemas.android.com/apk/res-auto/com.android.launcher3",
-                attr,
-                defaultValue,
-            )
-        if (value == defaultValue) {
-            value = attrs.getAttributeResourceValue(null, attr, defaultValue)
+        for (ns in ALL_ATTR_NAMESPACES) {
+            val value = attrs.getAttributeResourceValue(ns, attr, defaultValue)
+            if (value != defaultValue) return value
         }
-        return value
+        return defaultValue
     }
 
     @JvmOverloads
@@ -97,6 +92,14 @@ class XmlElement(private val parser: XmlPullParser) {
     }
 
     companion object {
+        private const val RES_AUTO_NS = "http://schemas.android.com/apk/res-auto"
+        private const val RES_AUTO_LAUNCHER_NS =
+            "http://schemas.android.com/apk/res-auto/com.android.launcher3"
+        private const val RES_LAUNCHER_NS =
+            "http://schemas.android.com/apk/res/com.android.launcher3"
+        private val ALL_ATTR_NAMESPACES =
+            arrayOf(RES_AUTO_NS, RES_AUTO_LAUNCHER_NS, RES_LAUNCHER_NS, null)
+
 
         @JvmStatic
         @JvmOverloads

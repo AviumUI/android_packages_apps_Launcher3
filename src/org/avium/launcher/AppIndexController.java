@@ -15,6 +15,7 @@
  */
 package org.avium.launcher;
 
+import android.content.ComponentName;
 import android.content.Context;
 import android.os.Vibrator;
 import android.view.View;
@@ -22,6 +23,7 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
 import com.android.launcher3.Launcher;
+import com.android.launcher3.lineage.trust.db.TrustDatabaseHelper;
 import com.android.launcher3.model.data.AppInfo;
 
 import org.avium.launcher.anim.OverlayAnimator;
@@ -188,7 +190,15 @@ public class AppIndexController {
         mIsShowing = false;
 
         if (mSelectedApp != null && mSelectedAppIndex != -1) {
-            mLauncher.startActivitySafely(null, mSelectedApp.getIntent(), mSelectedApp);
+            ComponentName cn = mSelectedApp.getTargetComponent();
+            boolean isProtected = cn != null
+                    && TrustDatabaseHelper.getInstance(mLauncher)
+                            .isPackageProtected(cn.getPackageName());
+            if (isProtected) {
+                mLauncher.startActivitySafelyAuth(null, mSelectedApp.getIntent(), mSelectedApp);
+            } else {
+                mLauncher.startActivitySafely(null, mSelectedApp.getIntent(), mSelectedApp);
+            }
         }
 
         mSelectedAppIndex = -1;

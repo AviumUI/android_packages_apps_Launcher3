@@ -721,12 +721,24 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
         }
     }
 
-    public static final Factory<ActivityContext> UNINSTALL = (activity, itemInfo, originalView) ->
-            itemInfo.getTargetComponent() == null
-                    || com.android.launcher3.util.PackageManagerHelper.isSystemApp(
-                            (Context) activity,
-                            itemInfo.getTargetComponent().getPackageName())
-                    ? null : new UnInstall<>(activity, itemInfo, originalView);
+    public static final Factory<ActivityContext> UNINSTALL = (activity, itemInfo, originalView) -> {
+        if (itemInfo == null || itemInfo.getTargetComponent() == null) {
+            return null;
+        }
+        if (itemInfo.itemType != ITEM_TYPE_APPLICATION && itemInfo.itemType != ITEM_TYPE_TASK) {
+            return null;
+        }
+        Context context = activity.asContext();
+        if (Flags.enablePrivateSpace()
+                && UserCache.INSTANCE.get(context).getUserInfo(itemInfo.user).isPrivate()) {
+            return null;
+        }
+        if (com.android.launcher3.util.PackageManagerHelper.isSystemApp(
+                context, itemInfo.getTargetComponent().getPackageName())) {
+            return null;
+        }
+        return new UnInstall<>(activity, itemInfo, originalView);
+    };
 
     public static class UnInstall<T extends ActivityContext> extends SystemShortcut<T> {
 

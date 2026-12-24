@@ -128,16 +128,23 @@ public class TrustAppsActivity extends Activity implements
 
     @Override
     public void onUpdated(boolean result) {
-        LauncherAppState.INSTANCE.get(this).getModel().reloadIfActive("TrustAppsActivity");
+        LauncherAppState.INSTANCE.get(getApplicationContext())
+                .getModel().reloadIfActive("TrustAppsActivity");
     }
 
     @Override
     public void onLoadListProgress(int progress) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
         mProgressBar.setProgress(progress);
     }
 
     @Override
     public void onLoadCompleted(List<TrustComponent> result) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
         mLoadingView.setVisibility(View.GONE);
         mRecyclerView.setVisibility(View.VISIBLE);
         mAdapter.update(result);
