@@ -28,6 +28,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -291,6 +293,7 @@ fun ExpandableContainer(
     modifier: Modifier = Modifier,
     transition: Transition<Boolean>,
     blurBackgroundHelper: BlurBackgroundHelper,
+    shape: Shape = RoundedCornerShape(ComposePopupStyles.popupCornerRadius),
 ) {
     val animationProgress by
         transition.animateFloat(
@@ -335,7 +338,7 @@ fun ExpandableContainer(
     Box(
         modifier =
             modifier
-                .clip(RoundedCornerShape(ComposePopupStyles.popupCornerRadius))
+                .clip(shape)
                 .onGloballyPositioned { coordinates ->
                     val position = coordinates.positionInWindow()
                     val size = coordinates.size
@@ -354,8 +357,13 @@ fun ExpandableContainer(
                             BlurBackgroundHelper.Companion.getBlurPanelColorWithSE0(context, true)
                         )
                     } else {
-                        colorResource(R.color.materialColorSurfaceContainer)
+                        colorResource(ComposePopupStyles.containerColorRes)
                     }
+                )
+                .border(
+                    width = 1.dp,
+                    color = colorResource(R.color.materialColorOutlineVariant).copy(alpha = 0.28f),
+                    shape = shape,
                 )
     ) {
         AnimatedContent(
@@ -459,6 +467,32 @@ fun ExpandableHybridPopup(
     }
     val deepTransition = rememberTransition(deepTransitionState, label = "DeepShortcutsTransition")
 
+    val hasBothSections = standardSystemShortcuts.isNotEmpty() && standardDeepShortcuts.isNotEmpty()
+    val outerR = ComposePopupStyles.popupCornerRadius
+    val innerR = ComposePopupStyles.popupSegmentedInnerRadius
+    val topSectionShape =
+        if (hasBothSections) {
+            RoundedCornerShape(
+                topStart = outerR,
+                topEnd = outerR,
+                bottomStart = innerR,
+                bottomEnd = innerR,
+            )
+        } else {
+            RoundedCornerShape(outerR)
+        }
+    val bottomSectionShape =
+        if (hasBothSections) {
+            RoundedCornerShape(
+                topStart = innerR,
+                topEnd = innerR,
+                bottomStart = outerR,
+                bottomEnd = outerR,
+            )
+        } else {
+            RoundedCornerShape(outerR)
+        }
+
     Column(
         verticalArrangement = Arrangement.Bottom,
         modifier = modifier.fillMaxWidth().wrapContentHeight(align = Alignment.Bottom),
@@ -478,8 +512,9 @@ fun ExpandableHybridPopup(
             },
             transition = systemTransition,
             blurBackgroundHelper = blurBackgroundHelper,
+            shape = topSectionShape,
         )
-        if (standardSystemShortcuts.isNotEmpty() && standardDeepShortcuts.isNotEmpty()) {
+        if (hasBothSections) {
             Spacer(modifier = Modifier.height(ComposePopupStyles.popupContentSpacerHeight))
         }
         if (standardDeepShortcuts.isNotEmpty()) {
@@ -499,6 +534,7 @@ fun ExpandableHybridPopup(
                 },
                 transition = deepTransition,
                 blurBackgroundHelper = blurBackgroundHelper,
+                shape = bottomSectionShape,
             )
         }
     }
@@ -644,7 +680,8 @@ private fun DeepShortcutsContent(
 
 object ComposePopupStyles {
     val popupCornerRadius = 24.dp
-    val popupContentSpacerHeight = 2.dp
+    val popupSegmentedInnerRadius = 8.dp
+    val popupContentSpacerHeight = 3.dp
     val systemShortcutsDividerHeight = 1.dp
     val systemShortcutsDividerWidth = 180.dp
 
@@ -652,8 +689,8 @@ object ComposePopupStyles {
 }
 
 private object ComposePopupAnimations {
-    val popupContentSpringSpec = spring<Float>(dampingRatio = 1f, stiffness = 300f)
-    val popupContainerSpringSpec = spring<IntSize>(dampingRatio = 0.7f, stiffness = 300f)
+    val popupContentSpringSpec = spring<Float>(dampingRatio = 1f, stiffness = 1200f)
+    val popupContainerSpringSpec = spring<IntSize>(dampingRatio = 0.78f, stiffness = 420f)
     const val EXPANDED_CONTENT_FADE_START_PROGRESS = 0.2f
     const val EXPANDED_CONTENT_FADE_DURATION_RATIO = 0.8f
     const val COLLAPSED_CONTENT_FADE_DURATION_RATIO = 0.2f

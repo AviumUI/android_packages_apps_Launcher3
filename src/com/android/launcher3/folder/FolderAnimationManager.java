@@ -18,6 +18,9 @@ package com.android.launcher3.folder;
 
 import static android.view.View.ALPHA;
 
+import static com.android.launcher3.LauncherAnimUtils.HOTSEAT_SCALE_PROPERTY_FACTORY;
+import static com.android.launcher3.LauncherAnimUtils.SCALE_INDEX_FOLDER_ANIM;
+import static com.android.launcher3.LauncherAnimUtils.WORKSPACE_SCALE_PROPERTY_FACTORY;
 import static com.android.launcher3.LauncherAnimUtils.getScaleProperty;
 import static com.android.launcher3.folder.ClippedFolderIconLayoutRule.MAX_NUM_ITEMS_IN_PREVIEW;
 import static com.android.launcher3.folder.FolderGridOrganizer.createFolderGridOrganizer;
@@ -151,8 +154,9 @@ public class FolderAnimationManager implements FolderAnimationCreator {
 
         // Match position of the FolderIcon
         final Rect folderIconPos = new Rect();
-        float scaleRelativeToDragLayer = mFolder.mActivityContext.getDragLayer()
-                .getDescendantRectRelativeToSelf(mFolderIcon, folderIconPos);
+        float scaleRelativeToDragLayer = org.avium.launcher.folder.AviumLargeFolderAnimationHelper
+                .resolveTargetFolderIconRectInDragLayer(
+                        mFolder.mActivityContext, mFolderIcon, isOpening, folderIconPos);
         final Rect largeFolderIconBounds = new Rect();
         if (isAviumLargeFolder) {
             AviumLargeFolderManager.getIconBounds(mFolderIcon, largeFolderIconBounds);
@@ -242,8 +246,10 @@ public class FolderAnimationManager implements FolderAnimationCreator {
                 ? initialHeight / finalBackgroundHeight : initialScale;
 
         if (isAviumLargeFolder) {
-            return createLargeFolderAnimatorSet(initialColor, finalColor, contentTopOffset,
-                    backgroundXDistance, backgroundYDistance, backgroundScaleX, backgroundScaleY);
+            AnimatorSet largeSet = new AnimatorSet();
+            AviumLargeFolderAnimationHelper.populateMorphAnimators(mFolder, largeSet, mIsOpening);
+            addAviumWorkspaceDepthScaleAnimators(largeSet);
+            return largeSet;
         }
 
         Rect startRect = new Rect(totalOffsetX,
@@ -405,7 +411,39 @@ public class FolderAnimationManager implements FolderAnimationCreator {
                 // Background can have a scaled radius in drag and drop mode, so we need to add the
                 // difference to keep the preview items centered.
                 (int) (previewItemOffsetX / scaleRelativeToDragLayer) + radiusDiff, radiusDiff);
+        addAviumWorkspaceDepthScaleAnimators(a);
         return a;
+    }
+
+    private void addAviumWorkspaceDepthScaleAnimators(AnimatorSet a) {
+        if (!(mFolder.mActivityContext instanceof com.android.launcher3.Launcher launcher)
+                || com.android.launcher3.util.DefaultsValueProvider.get(mContext).isOnDesktop()) {
+            return;
+        }
+        com.android.launcher3.Workspace<?> ws = launcher.getWorkspace();
+        com.android.launcher3.Hotseat hs = launcher.getHotseat();
+        if (ws == null || hs == null) {
+            return;
+        }
+        ws.setPivotToScaleWithSelf(hs);
+        float startScale = mIsOpening ? 1f : 0.975f;
+        float endScale = mIsOpening ? 0.975f : 1f;
+        float stiffness = mIsOpening ? 380f : 430f;
+        float damping = mIsOpening ? 0.96f : 0.95f;
+        a.play(new com.android.launcher3.anim.SpringAnimationBuilder(mContext)
+                .setStiffness(stiffness)
+                .setDampingRatio(damping)
+                .setStartValue(startScale)
+                .setEndValue(endScale)
+                .setMinimumVisibleChange(0.002f)
+                .build(ws, WORKSPACE_SCALE_PROPERTY_FACTORY.get(SCALE_INDEX_FOLDER_ANIM)));
+        a.play(new com.android.launcher3.anim.SpringAnimationBuilder(mContext)
+                .setStiffness(stiffness)
+                .setDampingRatio(damping)
+                .setStartValue(startScale)
+                .setEndValue(endScale)
+                .setMinimumVisibleChange(0.002f)
+                .build(hs, HOTSEAT_SCALE_PROPERTY_FACTORY.get(SCALE_INDEX_FOLDER_ANIM)));
     }
 
     private AnimatorSet createLargeFolderAnimatorSet(int initialColor, int finalColor,

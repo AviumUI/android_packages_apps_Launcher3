@@ -31,6 +31,11 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ObjectAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.RecordingCanvas;
+import android.graphics.RenderEffect;
+import android.graphics.RenderNode;
+import android.graphics.Shader;
+import android.os.Build;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Rect;
@@ -104,6 +109,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Predicate;
 
+import org.avium.launcher.folder.AviumLargeFolderGrid;
 import org.avium.launcher.folder.AviumLargeFolderIconRenderer;
 import org.avium.launcher.folder.AviumLargeFolderManager;
 
@@ -158,6 +164,10 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     private Rect mTouchArea = new Rect();
 
     private float mScaleForReorderBounce = 1f;
+    private float mAviumResizeContentBlurPx = 0f;
+    private float mAviumResizeContentAlpha = 1f;
+    private int mLastMeasuredWorkspaceIconSizePx = -1;
+    private RenderNode mSmallFolderContentNode;
     private final AviumLargeFolderIconRenderer mLargeFolderIconRenderer =
             new AviumLargeFolderIconRenderer();
 
@@ -240,9 +250,11 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         FolderIcon icon = (FolderIcon) inflater.inflate(resId, group, false);
 
         icon.setClipToPadding(false);
+        CharSequence resolvedTitle = org.avium.launcher.folder.AviumFolderNameHelper
+                .ensureDefaultTitle(icon.getContext(), folderInfo, activity.getModelWriter());
         icon.mFolderName = icon.findViewById(R.id.folder_icon_name);
         if (icon.mFolderName.shouldShowLabel()) {
-            icon.mFolderName.applyLabel(folderInfo.title);
+            icon.mFolderName.applyLabel(resolvedTitle);
         }
         icon.mFolderName.setCompoundDrawablePadding(0);
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) icon.mFolderName.getLayoutParams();
@@ -322,10 +334,14 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
 
     public void onDragEnter(ItemInfo dragInfo) {
         if (mFolder.isDestroyed() || !willAcceptItem(dragInfo)) return;
-        CellLayoutLayoutParams lp = (CellLayoutLayoutParams) getLayoutParams();
-        CellLayout cl = (CellLayout) getParent().getParent();
-
-        mBackground.animateToAccept(cl, lp.getCellX(), lp.getCellY());
+        if (AviumLargeFolderManager.isLargeFolder(mInfo)) {
+            animate().cancel();
+            animate().scaleX(1.035f).scaleY(1.035f).setDuration(140).start();
+        } else {
+            CellLayoutLayoutParams lp = (CellLayoutLayoutParams) getLayoutParams();
+            CellLayout cl = (CellLayout) getParent().getParent();
+            mBackground.animateToAccept(cl, lp.getCellX(), lp.getCellY());
+        }
         mOpenAlarm.setOnAlarmListener(mOnOpenListener);
         if (SPRING_LOADING_ENABLED &&
                 ((dragInfo instanceof WorkspaceItemFactory)
@@ -367,6 +383,11 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     }
 
     public void onDragExit() {
+        if (AviumLargeFolderManager.isLargeFolder(mInfo)) {
+            animate().cancel();
+            animate().scaleX(mScaleForReorderBounce).scaleY(mScaleForReorderBounce)
+                    .setDuration(140).start();
+        }
         mBackground.animateToRest();
         mOpenAlarm.cancelAlarm();
     }
@@ -385,81 +406,127 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
             Rect to = finalRect;
             if (to == null) {
                 to = new Rect();
-                Workspace<?> workspace = launcher.getWorkspace();
-                // Set cellLayout and this to it's final state to compute final animation locations
-                workspace.setFinalTransitionTransform();
                 float scaleX = getScaleX();
                 float scaleY = getScaleY();
                 setScaleX(1.0f);
                 setScaleY(1.0f);
-                scaleRelativeToDragLayer = dragLayer.getDescendantRectRelativeToSelf(this, to);
-                // Finished computing final animation locations, restore current state
+                scaleRelativeToDragLayer =
+                        org.avium.launcher.folder.AviumLargeFolderAnimationHelper
+                                .resolveTargetFolderIconRectInDragLayer(
+                                        launcher, this, false /* isOpening */, to);
                 setScaleX(scaleX);
                 setScaleY(scaleY);
-                workspace.resetTransitionTransform();
             }
 
-            int numItemsInPreview = Math.min(MAX_NUM_ITEMS_IN_PREVIEW, index + 1);
-            boolean itemAdded = false;
-            if (itemReturnedOnFailedDrop || index >= MAX_NUM_ITEMS_IN_PREVIEW) {
-                List<ItemInfo> oldPreviewItems = new ArrayList<>(mCurrentPreviewItems);
-                getFolder().addFolderContent(item, index, false);
-                mCurrentPreviewItems.clear();
-                mCurrentPreviewItems.addAll(getPreviewItemsOnPage(0));
-
-                if (!oldPreviewItems.equals(mCurrentPreviewItems)) {
-                    int newIndex = mCurrentPreviewItems.indexOf(item);
-                    if (newIndex >= 0) {
-                        // If the item dropped is going to be in the preview, we update the
-                        // index here to reflect its position in the preview.
-                        index = newIndex;
-                    }
-
-                    mPreviewItemManager.hidePreviewItem(index, true);
-                    mPreviewItemManager.onDrop(oldPreviewItems, mCurrentPreviewItems, item);
-                    itemAdded = true;
-                } else {
-                    getFolder().removeFolderContent(false, item);
-                }
-            }
-
-            if (!itemAdded) {
+            boolean isLargeFolder = AviumLargeFolderManager.isLargeFolder(mInfo);
+            if (isLargeFolder) {
+                animate().cancel();
+                setScaleX(mScaleForReorderBounce);
+                setScaleY(mScaleForReorderBounce);
+                mLargeFolderIconRenderer.setHiddenDropItem(item, null);
                 getFolder().addFolderContent(item, index, true);
+                mLargeFolderIconRenderer.setHiddenDropItem(item, this);
+                int capacity = AviumLargeFolderGrid.getWorkspaceGridCapacity(mInfo);
+                int directCapacity = AviumLargeFolderGrid.getDirectLaunchItemCount(
+                        mInfo, mInfo.getContents().size());
+                int visualSlot = Math.max(0, Math.min(index, capacity - 1));
+                Rect slotRect = new Rect();
+                AviumLargeFolderGrid.getGridIconTopLeft(this, visualSlot, slotRect);
+                if (mInfo.getContents().size() > capacity && index >= directCapacity) {
+                    Rect miniRect = new Rect();
+                    AviumLargeFolderGrid.getMiniOverflowSlotRect(
+                            slotRect, Math.min(3, index - directCapacity), miniRect);
+                    slotRect.set(miniRect);
+                }
+                int cx = Math.round(scaleRelativeToDragLayer * slotRect.centerX());
+                int cy = Math.round(scaleRelativeToDragLayer * slotRect.centerY());
+                to.offset(cx - animateView.getMeasuredWidth() / 2,
+                        cy - animateView.getMeasuredHeight() / 2);
+                int baseIconSize = Math.max(1,
+                        mActivity.getDeviceProfile().getWorkspaceProfile().getIconSizePx());
+                float targetIconWidth = Math.max(1f, slotRect.width());
+                float finalScale = (targetIconWidth / baseIconSize) * scaleRelativeToDragLayer;
+                if (d.dragSource instanceof ActivityAllAppsContainerView) {
+                    DeviceProfile grid = mActivity.getDeviceProfile();
+                    finalScale *= (1f * grid.getWorkspaceProfile().getIconSizePx()
+                            / grid.getAllAppsProfile().getIconSizePx());
+                }
+                float finalAlpha = index < directCapacity + 4 ? 1f : 0f;
+                mFolder.hideItem(item);
+                Runnable revealDropped = () -> {
+                    mLargeFolderIconRenderer.setHiddenDropItem(null, this);
+                    mFolder.showItem(item);
+                    invalidate();
+                };
+                postDelayed(revealDropped, DROP_IN_ANIMATION_DURATION + 100L);
+                dragLayer.animateView(animateView, to, finalAlpha,
+                        finalScale, finalScale, DROP_IN_ANIMATION_DURATION,
+                        Interpolators.DECELERATE_2,
+                        revealDropped,
+                        DragLayer.ANIMATION_END_DISAPPEAR, null);
+            } else {
+                int numItemsInPreview = Math.min(MAX_NUM_ITEMS_IN_PREVIEW, index + 1);
+                boolean itemAdded = false;
+                if (itemReturnedOnFailedDrop || index >= MAX_NUM_ITEMS_IN_PREVIEW) {
+                    List<ItemInfo> oldPreviewItems = new ArrayList<>(mCurrentPreviewItems);
+                    getFolder().addFolderContent(item, index, false);
+                    mCurrentPreviewItems.clear();
+                    mCurrentPreviewItems.addAll(getPreviewItemsOnPage(0));
+
+                    if (!oldPreviewItems.equals(mCurrentPreviewItems)) {
+                        int newIndex = mCurrentPreviewItems.indexOf(item);
+                        if (newIndex >= 0) {
+                            // If the item dropped is going to be in the preview, we update the
+                            // index here to reflect its position in the preview.
+                            index = newIndex;
+                        }
+
+                        mPreviewItemManager.hidePreviewItem(index, true);
+                        mPreviewItemManager.onDrop(oldPreviewItems, mCurrentPreviewItems, item);
+                        itemAdded = true;
+                    } else {
+                        getFolder().removeFolderContent(false, item);
+                    }
+                }
+
+                if (!itemAdded) {
+                    getFolder().addFolderContent(item, index, true);
+                }
+
+                int[] center = new int[2];
+                float scale = getLocalCenterForIndex(index, numItemsInPreview, center);
+                center[0] = Math.round(scaleRelativeToDragLayer * center[0]);
+                center[1] = Math.round(scaleRelativeToDragLayer * center[1]);
+
+                to.offset(center[0] - animateView.getMeasuredWidth() / 2,
+                        center[1] - animateView.getMeasuredHeight() / 2);
+
+                float finalAlpha = index < MAX_NUM_ITEMS_IN_PREVIEW ? 1f : 0f;
+
+                float finalScale = scale * scaleRelativeToDragLayer;
+
+                // Account for potentially different icon sizes with non-default grid settings
+                if (d.dragSource instanceof ActivityAllAppsContainerView) {
+                    DeviceProfile grid = mActivity.getDeviceProfile();
+                    float containerScale = (1f * grid.getWorkspaceProfile().getIconSizePx()
+                            / grid.getAllAppsProfile().getIconSizePx());
+                    finalScale *= containerScale;
+                }
+
+                final int finalIndex = index;
+                dragLayer.animateView(animateView, to, finalAlpha,
+                        finalScale, finalScale, DROP_IN_ANIMATION_DURATION,
+                        Interpolators.DECELERATE_2,
+                        () -> {
+                            mPreviewItemManager.hidePreviewItem(finalIndex, false);
+                            mFolder.showItem(item);
+                        },
+                        DragLayer.ANIMATION_END_DISAPPEAR, null);
+
+                mFolder.hideItem(item);
+
+                if (!itemAdded) mPreviewItemManager.hidePreviewItem(index, true);
             }
-
-            int[] center = new int[2];
-            float scale = getLocalCenterForIndex(index, numItemsInPreview, center);
-            center[0] = Math.round(scaleRelativeToDragLayer * center[0]);
-            center[1] = Math.round(scaleRelativeToDragLayer * center[1]);
-
-            to.offset(center[0] - animateView.getMeasuredWidth() / 2,
-                    center[1] - animateView.getMeasuredHeight() / 2);
-
-            float finalAlpha = index < MAX_NUM_ITEMS_IN_PREVIEW ? 1f : 0f;
-
-            float finalScale = scale * scaleRelativeToDragLayer;
-
-            // Account for potentially different icon sizes with non-default grid settings
-            if (d.dragSource instanceof ActivityAllAppsContainerView) {
-                DeviceProfile grid = mActivity.getDeviceProfile();
-                float containerScale = (1f * grid.getWorkspaceProfile().getIconSizePx()
-                        / grid.getAllAppsProfile().getIconSizePx());
-                finalScale *= containerScale;
-            }
-
-            final int finalIndex = index;
-            dragLayer.animateView(animateView, to, finalAlpha,
-                    finalScale, finalScale, DROP_IN_ANIMATION_DURATION,
-                    Interpolators.DECELERATE_2,
-                    () -> {
-                        mPreviewItemManager.hidePreviewItem(finalIndex, false);
-                        mFolder.showItem(item);
-                    },
-                    DragLayer.ANIMATION_END_DISAPPEAR, null);
-
-            mFolder.hideItem(item);
-
-            if (!itemAdded) mPreviewItemManager.hidePreviewItem(index, true);
             d.folderNameSuggestionLoader.getSuggestedFolderName(mInfo.getAppContents(),
                     folderNameInfos -> postDelayed(() -> {
                         setLabelSuggestion(folderNameInfos, d.logInstanceId);
@@ -571,9 +638,43 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         mForceHideDot = forceHideDot;
 
         if (forceHideDot) {
+            if (isShown() && (mDotScale > 0f || hasDot())) {
+                float startScale = mDotScale > 0f ? mDotScale : 1f;
+                animateDotScale(startScale, 0f);
+            } else {
+                cancelDotScaleAnim();
+                mDotScale = 0f;
+                invalidate();
+            }
+        } else if (hasDot()) {
+            if (isShown()) {
+                animateDotScale(mDotScale, 1f);
+            } else {
+                cancelDotScaleAnim();
+                mDotScale = 1f;
+                invalidate();
+            }
+        }
+    }
+
+    @Override
+    public void setForceHideDotImmediate(boolean forceHideDot) {
+        if (mForceHideDot == forceHideDot && (!forceHideDot || mDotScale == 0f)) {
+            return;
+        }
+        mForceHideDot = forceHideDot;
+        if (forceHideDot) {
+            cancelDotScaleAnim();
+            mDotScale = 0f;
             invalidate();
         } else if (hasDot()) {
-            animateDotScale(0, 1);
+            if (isShown()) {
+                animateDotScale(0f, 1f);
+            } else {
+                cancelDotScaleAnim();
+                mDotScale = 1f;
+                invalidate();
+            }
         }
     }
 
@@ -586,6 +687,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     public void animateDotScale(float... dotScales) {
         cancelDotScaleAnim();
         mDotScaleAnim = ObjectAnimator.ofFloat(this, DOT_SCALE_PROPERTY, dotScales);
+        mDotScaleAnim.setDuration(200);
         mDotScaleAnim.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
@@ -634,8 +736,35 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         return mBackground;
     }
 
+
+    public void setAviumResizeContentBlur(float blurPx, float fallbackContentAlpha) {
+        if (mAviumResizeContentBlurPx == blurPx
+                && mAviumResizeContentAlpha == fallbackContentAlpha) {
+            return;
+        }
+        mAviumResizeContentBlurPx = blurPx;
+        mAviumResizeContentAlpha = fallbackContentAlpha;
+        if (blurPx < 0.5f && mSmallFolderContentNode != null
+                && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            mSmallFolderContentNode.setRenderEffect(null);
+        }
+        invalidate();
+    }
+
+    public float getAviumResizeContentBlurPx() {
+        return mAviumResizeContentBlurPx;
+    }
+
+    public float getAviumResizeContentAlpha() {
+        return mAviumResizeContentAlpha;
+    }
+
     public PreviewItemManager getPreviewItemManager() {
         return mPreviewItemManager;
+    }
+
+    public AviumLargeFolderIconRenderer getAviumLargeFolderIconRenderer() {
+        return mLargeFolderIconRenderer;
     }
 
     @Override
@@ -650,7 +779,6 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         if (!mBackgroundIsVisible) return;
 
         if (mLargeFolderIconRenderer.draw(canvas, this)) {
-            drawDot(canvas);
             return;
         }
 
@@ -662,7 +790,30 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
 
         if (mCurrentPreviewItems.isEmpty() && !mAnimating) return;
 
-        mPreviewItemManager.draw(canvas);
+        if (mAviumResizeContentBlurPx >= 0.5f
+                && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                && canvas.isHardwareAccelerated()) {
+            if (mSmallFolderContentNode == null) {
+                mSmallFolderContentNode = new RenderNode("AviumSmallFolderContent");
+            }
+            mSmallFolderContentNode.setPosition(0, 0, getWidth(), getHeight());
+            mSmallFolderContentNode.setRenderEffect(RenderEffect.createBlurEffect(
+                    mAviumResizeContentBlurPx, mAviumResizeContentBlurPx, Shader.TileMode.DECAL));
+            RecordingCanvas rc = mSmallFolderContentNode.beginRecording();
+            mPreviewItemManager.draw(rc);
+            mSmallFolderContentNode.endRecording();
+            int saveCount = canvas.save();
+            canvas.clipPath(mBackground.getClipPath().getPath());
+            canvas.drawRenderNode(mSmallFolderContentNode);
+            canvas.restoreToCount(saveCount);
+        } else if (mAviumResizeContentAlpha < 0.99f) {
+            int saveCount = canvas.saveLayerAlpha(
+                    0, 0, getWidth(), getHeight(), Math.round(mAviumResizeContentAlpha * 255f));
+            mPreviewItemManager.draw(canvas);
+            canvas.restoreToCount(saveCount);
+        } else {
+            mPreviewItemManager.draw(canvas);
+        }
 
         if (!mBackground.drawingDelegated()) {
             mBackground.drawBackgroundStroke(canvas);
@@ -672,7 +823,11 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     }
 
     public void drawDot(Canvas canvas) {
-        if (!mForceHideDot && ((mDotInfo != null && mDotInfo.hasDot()) || mDotScale > 0)) {
+        if ((!mForceHideDot && mDotInfo != null && mDotInfo.hasDot()) || mDotScale > 0f) {
+            if (!mForceHideDot && mDotInfo != null && mDotInfo.hasDot()
+                    && mDotScaleAnim == null && mDotScale == 0f) {
+                mDotScale = 1f;
+            }
             Rect iconBounds = mDotParams.iconBounds;
             // FolderIcon draws the icon to be top-aligned (with padding) & horizontally-centered
             int iconSize = mActivity.getDeviceProfile().getWorkspaceProfile().getIconSizePx();
@@ -692,10 +847,30 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        DeviceProfile dp = mActivity.getDeviceProfile();
+        int currentIconSizePx = dp.getWorkspaceProfile().getIconSizePx();
+        if (mLastMeasuredWorkspaceIconSizePx != currentIconSizePx) {
+            mLastMeasuredWorkspaceIconSizePx = currentIconSizePx;
+            mLargeFolderIconRenderer.clearIconCache();
+            mPreviewItemManager.recomputePreviewDrawingParams();
+        }
         if (AviumLargeFolderManager.isLargeFolder(mInfo)) {
             setPadding(getPaddingLeft(), 0, getPaddingRight(), getPaddingBottom());
+            if (mFolderName != null && mFolderName.getLayoutParams() instanceof FrameLayout.LayoutParams lp) {
+                int mw = MeasureSpec.getSize(widthMeasureSpec);
+                int mh = MeasureSpec.getSize(heightMeasureSpec);
+                Rect cardBounds = new Rect();
+                AviumLargeFolderGrid.getIconBoundsForCellSize(
+                        mActivity, this, mw, mh, cardBounds);
+                lp.topMargin = cardBounds.bottom
+                        + dp.getWorkspaceProfile().getIconDrawablePaddingPx();
+            }
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
             return;
+        }
+        if (mFolderName != null && mFolderName.getLayoutParams() instanceof FrameLayout.LayoutParams lp) {
+            lp.topMargin = dp.getWorkspaceProfile().getIconSizePx()
+                    + dp.getWorkspaceProfile().getIconDrawablePaddingPx();
         }
         boolean showLabel = mFolderName != null && mFolderName.shouldShowLabel();
         boolean shouldCenterIcon = mActivity.getDeviceProfile().getWorkspaceProfile()
@@ -710,6 +885,10 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
             }
             setPadding(getPaddingLeft(), Math.max(0, (MeasureSpec.getSize(heightMeasureSpec)
                     - cellHeightPx) / 2), getPaddingRight(), getPaddingBottom());
+        } else if (dp.getWorkspaceProfile().getCellYPaddingPx() >= 0
+                && getPaddingTop() == 0) {
+            setPadding(getPaddingLeft(), dp.getWorkspaceProfile().getCellYPaddingPx(),
+                    getPaddingRight(), getPaddingBottom());
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
     }
@@ -758,18 +937,27 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
 
     public void onItemsChanged(boolean animate) {
         mLargeFolderIconRenderer.clearIconCache();
-        updatePreviewItems(false);
         updateDotInfo();
         AviumLargeFolderManager.syncIconState(this);
         setContentDescription(getAccessiblityTitle(mInfo.title));
-        updatePreviewItems(animate);
+        if (AviumLargeFolderManager.isLargeFolder(mInfo)) {
+            updatePreviewItems(false);
+        } else {
+            updatePreviewItems(animate);
+        }
         invalidate();
         requestLayout();
     }
 
     public void onTitleChanged(CharSequence title) {
-        mFolderName.applyLabel(title);
-        setContentDescription(getAccessiblityTitle(title));
+        CharSequence resolved = org.avium.launcher.folder.AviumFolderNameHelper
+                .normalizeTitle(getContext(), title);
+        if (mFolderName.shouldShowLabel()) {
+            mFolderName.applyLabel(resolved);
+        } else {
+            mFolderName.setText("");
+        }
+        setContentDescription(getAccessiblityTitle(resolved));
     }
 
     @Override

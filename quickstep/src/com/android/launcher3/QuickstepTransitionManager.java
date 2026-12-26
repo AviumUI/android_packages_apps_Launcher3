@@ -152,6 +152,7 @@ import com.android.launcher3.util.ActivityOptionsWrapper;
 import com.android.launcher3.util.AsyncAnimator;
 import com.android.launcher3.util.RunnableList;
 import com.android.launcher3.util.StableViewInfo;
+import com.android.launcher3.util.WindowBlurState;
 import com.android.launcher3.views.FloatingIconView;
 import com.android.launcher3.widget.LauncherAppWidgetHostView;
 import com.android.quickstep.AnimatedSurfaces;
@@ -1444,7 +1445,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                         != 0);
         return mIsAppLaunchBlurEnabled
                 && BlurUtils.supportsBlursOnWindows()
-                && SystemProperties.getBoolean("persist.avium.launcherblur", false)
+                && WindowBlurState.getInstance(mLauncher).getValue()
                 && !isPeekingHomeScreen;
     }
 
@@ -1822,8 +1823,15 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                 break;
             }
         }
+        StableViewInfo closingSvi = (runningTaskTarget != null
+                && runningTaskTarget.taskInfo != null
+                && runningTaskTarget.taskInfo.launchCookies != null)
+                        ? StableViewInfo.fromLaunchCookies(runningTaskTarget.taskInfo.launchCookies)
+                        : null;
         launcherView = AviumLargeFolderManager.resolveClosingTarget(
+                mLauncher,
                 launcherView,
+                closingSvi,
                 AviumRemoteAnimationTargetUtils.getPackageName(runningTaskTarget),
                 runningTaskTarget == null || runningTaskTarget.taskInfo == null
                         ? null : UserHandle.of(runningTaskTarget.taskInfo.userId));

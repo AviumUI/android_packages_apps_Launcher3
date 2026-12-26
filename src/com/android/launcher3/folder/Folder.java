@@ -18,10 +18,13 @@ package com.android.launcher3.folder;
 
 import static android.text.TextUtils.isEmpty;
 
+import static com.android.launcher3.Flags.enableCursorDrivenWorkflows;
 import static com.android.launcher3.Flags.enableWorkspaceSelection;
 import static com.android.launcher3.LauncherAnimUtils.SPRING_LOADED_EXIT_DELAY;
+import static com.android.launcher3.LauncherState.DESKTOP_DRAG_MODE;
 import static com.android.launcher3.LauncherState.EDIT_MODE;
 import static com.android.launcher3.LauncherState.NORMAL;
+import static com.android.launcher3.LauncherState.SPRING_LOADED;
 import static com.android.launcher3.compat.AccessibilityManagerCompat.sendCustomAccessibilityEvent;
 import static com.android.launcher3.config.FeatureFlags.ALWAYS_USE_HARDWARE_OPTIMIZATION_FOR_FOLDER_ANIMATIONS;
 import static com.android.launcher3.folder.FolderGridOrganizer.createFolderGridOrganizer;
@@ -317,7 +320,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
         mBackground = (GradientDrawable) Objects.requireNonNull(
                 ResourcesCompat.getDrawable(getResources(),
-                        R.drawable.round_rect_folder, getContext().getTheme()));
+                        R.drawable.round_rect_folder, getContext().getTheme())).mutate();
+        mBackground.setCornerRadius(32f * getResources().getDisplayMetrics().density);
         mBackground.setCallback(this);
         mBoxSelectionHelper = enableWorkspaceSelection()
                 ? new BoxSelectionHelper(mActivityContext, this)
@@ -402,9 +406,9 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         mFooterHeight = dp.getFolderProfile().getFooterHeightPx();
         mFolderName = findViewById(R.id.folder_name);
         mFolderName.setTypeface(Typeface.create("google-sans-flex", Typeface.BOLD));
-        mFolderName.setTextSize(TypedValue.COMPLEX_UNIT_PX,
-                dp.getFolderProfile().getLabelTextSizePx()
-                        * AviumFolderLayoutSpec.getTitleTextScale());
+        mFolderName.setTextSize(
+                TypedValue.COMPLEX_UNIT_SP,
+                AviumFolderLayoutSpec.getOpenTitleTextSizeSp());
         mFolderName.setOnBackKeyListener(this);
         mFolderName.setOnEditorActionListener(this);
         mFolderName.setSelectAllOnFocus(true);
@@ -535,27 +539,23 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
     public void startEditingFolderName() {
         showLabelSuggestions();
-        mFolderName.setHint("");
+        mFolderName.setHint(R.string.avium_default_folder_name);
         mIsEditingName = true;
     }
 
     @Override
     public boolean onBackKey() {
         // Convert to a string here to ensure that no other state associated with the text field
-        // gets saved.
-        String newTitle = mFolderName.getText().toString();
+        // gets saved; default unnamed folders to "New folder" / "新建文件夹".
+        String newTitle = org.avium.launcher.folder.AviumFolderNameHelper
+                .normalizeTitle(getContext(), mFolderName.getText());
         if (DEBUG) {
             Log.d(TAG, "onBackKey newTitle=" + newTitle);
         }
         mInfo.setTitle(newTitle, mActivityContext.getModelWriter());
         mFolderIcon.onTitleChanged(newTitle);
-
-        if (TextUtils.isEmpty(mInfo.title)) {
-            mFolderName.setHint(R.string.folder_hint_text);
-            mFolderName.setText("");
-        } else {
-            mFolderName.setHint(null);
-        }
+        mFolderName.setText(newTitle);
+        mFolderName.setHint(null);
 
         sendCustomAccessibilityEvent(
                 this, AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
@@ -629,6 +629,9 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         mFolderName.removeOnFocusChangeListener(this);
+        if (!mIsOpen) {
+            AviumFolderDepthAnimator.setDepth(mActivityContext, 0f);
+        }
     }
 
     @Override
@@ -652,6 +655,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
     void bind(FolderInfo info) {
         mInfo = info;
+        org.avium.launcher.folder.AviumFolderNameHelper.ensureDefaultTitle(
+                getContext(), mInfo, mActivityContext.getModelWriter());
         mFromTitle = info.title;
         mFromLabelState = info.getFromLabelState();
         updateItemLocationsInDatabaseBatch(true);
@@ -673,13 +678,12 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
     public void reapplyItemInfo() {
         mItemsInvalidated = true;
-
-        if (!isEmpty(mInfo.title)) {
-            mFolderName.setText(mInfo.title);
-            mFolderName.setHint(null);
-        } else {
-            mFolderName.setText("");
-            mFolderName.setHint(R.string.folder_hint_text);
+        CharSequence resolvedTitle = org.avium.launcher.folder.AviumFolderNameHelper
+                .ensureDefaultTitle(getContext(), mInfo, mActivityContext.getModelWriter());
+        mFolderName.setText(resolvedTitle);
+        mFolderName.setHint(null);
+        if (mFolderIcon != null) {
+            mFolderIcon.onTitleChanged(resolvedTitle);
         }
     }
 
@@ -861,8 +865,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
                 if (isAviumLargeFolder) {
                     AviumLargeFolderManager.hideIconForOpenAnimation(mFolderIcon);
                 } else {
+                    // Keep mFolderName visible on the blurring workspace, matching app launch.
                     mFolderIcon.setIconVisible(false);
-                    mFolderIcon.drawLeaveBehindIfExists();
                 }
             }
 
@@ -997,6 +1001,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
     private void animateClosed() {
         if (mIsAnimatingClosed) {
+            AviumFolderDepthAnimator.setDepth(mActivityContext, 0f);
             cancelRunningAnimations();
             return;
         }
@@ -1004,6 +1009,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         int size = getIconsInReadingOrder().size();
         if (size <= 1) {
             Log.d(TAG, "Couldn't animate folder closed because there's " + size + " icons");
+            AviumFolderDepthAnimator.setDepth(mActivityContext, 0f);
             closeComplete(false);
             post(this::announceAccessibilityChanges);
             return;
@@ -1066,6 +1072,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
     private void closeComplete(boolean wasAnimated) {
         mIsOpen = false;
+        AviumFolderDepthAnimator.setDepth(mActivityContext, 0f);
         mBlurBackgroundHelper.folderCloseComplete();
 
         if (mFolderIcon != null) {
@@ -1115,8 +1122,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         setState(STATE_CLOSED);
         mContent.setCurrentPage(0);
 
+        FolderAnimationSpringBuilderManager.resetLauncherScale(mLauncherDelegate);
         if (Flags.enableExpressiveFolderExpansion()) {
-            FolderAnimationSpringBuilderManager.resetLauncherScale(mLauncherDelegate);
             FolderAnimationSpringBuilderManager.resetScrimAndZoom(mLauncherDelegate);
         }
     }
@@ -1160,8 +1167,12 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
     private int getTargetRank(DragObject d, float[] recycle) {
         recycle = d.getVisualCenter(recycle);
+        int contentLeft = (mContent.getWidth() > 0 ? mContent.getLeft() : getPaddingLeft())
+                + mContent.getPaddingLeft();
+        int contentTop = (mContent.getHeight() > 0 ? mContent.getTop() : getContentAreaTop())
+                + mContent.getPaddingTop();
         return mContent.findNearestArea(
-                (int) recycle[0] - getPaddingLeft(), (int) recycle[1] - getPaddingTop());
+                (int) recycle[0] - contentLeft, (int) recycle[1] - contentTop);
     }
 
     @Override
@@ -1242,6 +1253,24 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     }
 
     public void completeDragExit() {
+        boolean wasOpenOrAnimating = mIsOpen || mState == STATE_ANIMATING;
+        // Enter SPRING_LOADED BEFORE building the folder close animation so stateManager's
+        // targetState is already SPRING_LOADED and the collapsing folder flies directly to the
+        // folder icon's shrunk position on the desktop rather than its pre-shrunk coordinates.
+        if (wasOpenOrAnimating
+                && mIsDragInProgress
+                && mActivityContext.getDragController().isDragging()) {
+            Launcher launcher = mLauncherDelegate.getLauncher();
+            if (launcher != null && !launcher.isInState(EDIT_MODE)) {
+                boolean isMouse = enableCursorDrivenWorkflows()
+                        && mActivityContext.getDragController().isMouseDrag();
+                launcher.getStateManager().goToState(
+                        isMouse ? DESKTOP_DRAG_MODE : SPRING_LOADED);
+                if (launcher.getDropTargetBar() != null) {
+                    launcher.getDropTargetBar().animateToVisibility(true);
+                }
+            }
+        }
         if (mIsOpen) {
             close(true);
             mRearrangeOnClose = true;
@@ -1384,6 +1413,11 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     }
 
     private void centerAboutIcon() {
+        DeviceProfile dp = mActivityContext.getDeviceProfile();
+        int padLR = dp.getFolderProfile().getContentPaddingLeftRight();
+        int padTop = dp.getFolderProfile().getContentPaddingTop();
+        mContent.setPadding(padLR, padTop, padLR, padTop / 2);
+        mBackground.setCornerRadius(32f * getResources().getDisplayMetrics().density);
         BaseDragLayer.LayoutParams lp = (BaseDragLayer.LayoutParams) getLayoutParams();
         BaseDragLayer parent = mActivityContext.getDragLayer();
         int width = getFolderWidth();
@@ -1423,7 +1457,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         return Math.max(height, MIN_CONTENT_DIMEN);
     }
 
-    int getContentAreaTop() {
+    public int getContentAreaTop() {
         return AviumFolderLayoutSpec.getContentAreaTop(getPaddingTop(), mFooterHeight);
     }
 
@@ -1482,6 +1516,9 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
         int folderWidth = getPaddingLeft() + getPaddingRight() + contentWidth;
         int folderHeight = getFolderHeight(contentHeight);
+        if (mCurrentAnimator == null || !mCurrentAnimator.isRunning()) {
+            mBackground.setBounds(0, getContentAreaTop(), folderWidth, folderHeight);
+        }
         setMeasuredDimension(folderWidth, folderHeight);
     }
 
@@ -1619,6 +1656,9 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             View currentDragView;
             if (mIsExternalDrag) {
                 currentDragView = mContent.createAndAddViewForRank(si, mEmptyCellRank);
+                if (d.dragView != null && d.dragView.hasDrawn() && currentDragView != null) {
+                    currentDragView.setVisibility(INVISIBLE);
+                }
 
                 // Actually move the item in the database if it was an external drag. Call this
                 // before creating the view, so that the ItemInfo is updated appropriately.
@@ -1667,7 +1707,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
                     mActivityContext.getModelWriter());
         }
 
-        if (!launcher.isInState(EDIT_MODE)) {
+        if (!launcher.isInState(EDIT_MODE) && !launcher.isInState(NORMAL)) {
             launcher.getStateManager().goToState(NORMAL, SPRING_LOADED_EXIT_DELAY);
         }
 
@@ -1866,6 +1906,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     @Override
     public void getHitRectRelativeToDragLayer(Rect outRect) {
         getHitRect(outRect);
+        outRect.top += getContentAreaTop();
         outRect.left -= mScrollAreaOffset;
         outRect.right += mScrollAreaOffset;
     }
@@ -2094,8 +2135,16 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         mFolderName = value;
     }
 
-    FolderNameEditText getFolderName() {
+    public FolderNameEditText getFolderName() {
         return mFolderName;
+    }
+
+    public LinearLayout getFooterView() {
+        return mFooter;
+    }
+
+    public ActivityContext getFolderActivityContext() {
+        return mActivityContext;
     }
 
     @VisibleForTesting

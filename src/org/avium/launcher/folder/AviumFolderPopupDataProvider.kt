@@ -29,8 +29,7 @@ object AviumFolderPopupDataProvider {
                 popupDataSource.folderShrinkPopupData
             } else {
                 popupDataSource.folderEnlargePopupData
-            },
-            popupDataSource.folderEditPopupData,
+            }
         )
     }
 }

@@ -147,7 +147,7 @@ public abstract class ArrowPopup<T extends ActivityContext> extends AbstractFloa
 
         // Initialize arrow view
         final Resources resources = getResources();
-        mArrowColor = getContext().getColor(R.color.materialColorSurfaceContainer);
+        mArrowColor = getContext().getColor(R.color.materialColorSurfaceContainerHigh);
         mChildContainerMargin = resources.getDimensionPixelSize(R.dimen.popup_margin);
         mArrowWidth = resources.getDimensionPixelSize(R.dimen.popup_arrow_width);
         mArrowHeight = resources.getDimensionPixelSize(R.dimen.popup_arrow_height);
@@ -707,7 +707,7 @@ public abstract class ArrowPopup<T extends ActivityContext> extends AbstractFloa
         setPivotForOpenCloseAnimation();
 
         float[] alphaValues = isOpening ? new float[] {0, 1} : new float[] {1, 0};
-        float[] scaleValues = isOpening ? new float[] {0.5f, 1.02f} : new float[] {1f, 0.5f};
+        float[] scaleValues = isOpening ? new float[] {0.82f, 1.025f} : new float[] {1f, 0.84f};
         Animator alpha = getAnimatorOfFloat(this, View.ALPHA, fadeDuration, fadeStartDelay,
                 LINEAR, alphaValues);
         Animator arrowAlpha = getAnimatorOfFloat(mArrow, View.ALPHA, fadeDuration, fadeStartDelay,
@@ -719,7 +719,7 @@ public abstract class ArrowPopup<T extends ActivityContext> extends AbstractFloa
 
         final AnimatorSet animatorSet = new AnimatorSet();
         if (isOpening) {
-            float[] scaleValuesOvershoot = new float[] {1.02f, 1f};
+            float[] scaleValuesOvershoot = new float[] {1.025f, 1f};
             PathInterpolator overshootInterpolator = new PathInterpolator(0.3f, 0, 0.33f, 1f);
             Animator overshootY = getAnimatorOfFloat(this, View.SCALE_Y,
                     OPEN_OVERSHOOT_DURATION_U, scaleDuration, overshootInterpolator,

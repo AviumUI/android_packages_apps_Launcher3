@@ -29,7 +29,10 @@ import com.android.launcher3.popup.PopupController.PopupControllerFactory.getIte
 import com.android.launcher3.popup.PopupDataRepository.Companion.ICON_POPUP_DATA_MAPPER
 import com.android.launcher3.popup.PopupDataRepository.Companion.POPUP_DATA_MAPPER
 import com.android.launcher3.views.ActivityContext
+import com.android.launcher3.AppWidgetResizeFrameBase
+import com.android.launcher3.folder.FolderIcon
 import com.android.launcher3.widget.resize.AppWidgetResizeFrameCompose
+import org.avium.launcher.folder.AviumLargeFolderResizeFrame
 import javax.inject.Inject
 import javax.inject.Named
 
@@ -77,10 +80,10 @@ constructor(
         if (deepShortcutCount == 0 && systemShortcuts.isEmpty()) return null
 
         val resizeFrame =
-            AbstractFloatingView.getOpenView<AppWidgetResizeFrameCompose>(
+            AbstractFloatingView.getOpenView<AbstractFloatingView>(
                 activityContext,
                 AbstractFloatingView.TYPE_WIDGET_RESIZE_FRAME,
-            )
+            ) as? AppWidgetResizeFrameBase
         val isResizeFrameActive = resizeFrame?.getViewForAccessibility() == icon
 
         // If the widget resize frame for this icon is open, do not steal focus from it when showing
@@ -110,6 +113,10 @@ constructor(
                 updateIconUi = activityContext is Launcher, // Fix needed
             )
         container.configureAndShow(itemInfo, systemShortcuts)
+        if (view is FolderIcon) {
+            val cellLayout = activityContext.getCellLayout(itemInfo.container, itemInfo.screenId)
+            AviumLargeFolderResizeFrame.showForFolder(view, cellLayout)
+        }
         return container
     }
 

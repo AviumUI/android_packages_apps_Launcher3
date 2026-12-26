@@ -57,6 +57,7 @@ import androidx.core.graphics.ColorUtils;
 import androidx.core.view.ViewCompat;
 
 import com.android.app.animation.Interpolators;
+import com.android.launcher3.anim.SpringAnimationBuilder;
 import com.android.launcher3.LauncherSettings.Favorites;
 import com.android.launcher3.accessibility.DragAndDropAccessibilityDelegate;
 import com.android.launcher3.celllayout.CellLayoutLayoutParams;
@@ -200,6 +201,8 @@ public class CellLayout extends ViewGroup {
 
     public static final float REORDER_PREVIEW_MAGNITUDE = 0.12f;
     public static final int REORDER_ANIMATION_DURATION = 150;
+    private static final float REORDER_SPATIAL_SPRING_STIFFNESS = 380f;
+    private static final float REORDER_SPATIAL_SPRING_DAMPING = 0.80f;
     @Thunk final float mReorderPreviewAnimationMagnitude;
 
     public final int[] mDirectionVector = new int[2];
@@ -651,24 +654,84 @@ public class CellLayout extends ViewGroup {
         }
 
         if (mVisualizeDropLocation) {
+            float density = getResources().getDisplayMetrics().density;
+            float strokeW = Math.max(1f, 1.1f * density);
+            com.android.launcher3.graphics.ShapeDelegate iconShape =
+                    com.android.launcher3.graphics.ThemeManager.INSTANCE.get(getContext())
+                            .getIconShape();
+            int iconSize = dp.getWorkspaceProfile().getIconSizePx();
             for (int i = 0; i < mDragOutlines.length; i++) {
                 final float alpha = mDragOutlineAlphas[i];
                 if (alpha <= 0) continue;
+                float normAlpha = Math.max(0f, Math.min(1f, alpha / 255f));
+                int fillAlpha = Math.round(normAlpha * 42f);
+                int rimAlpha = Math.round(normAlpha * 84f);
                 CellLayoutLayoutParams params = mDragOutlines[i];
                 cellToRect(params.getCellX(), params.getCellY(), params.cellHSpan, params.cellVSpan,
                         mTempOnDrawCellToRect);
-                mVisualizeGridRect.set(mTempOnDrawCellToRect);
-                mVisualizeGridRect.inset(paddingX, paddingY);
-
-                mVisualizeGridPaint.setAlpha(255);
-                mVisualizeGridPaint.setStyle(Paint.Style.STROKE);
-                mVisualizeGridPaint.setColor(Color.argb((int) (alpha),
-                        Color.red(mGridColor), Color.green(mGridColor), Color.blue(mGridColor)));
 
                 canvas.save();
                 canvas.translate(getMarginForGivenCellParams(params), 0);
-                canvas.drawRoundRect(mVisualizeGridRect, mGridVisualizationRoundingRadius,
-                        mGridVisualizationRoundingRadius, mVisualizeGridPaint);
+                if (params.cellHSpan == 1 && params.cellVSpan == 1 && iconSize > 0) {
+                    float topOffset = mContainerType == HOTSEAT
+                            ? (mTempOnDrawCellToRect.height() - iconSize) * 0.5f
+                            : org.avium.launcher.folder.AviumLargeFolderGrid
+                                    .computeSingleCellTopPadding(dp, mCellHeight, null);
+                    float left = mTempOnDrawCellToRect.exactCenterX() - iconSize * 0.5f;
+                    float top = mTempOnDrawCellToRect.top + topOffset;
+                    float r = iconSize * 0.5f;
+
+                    mVisualizeGridPaint.setStyle(Paint.Style.FILL);
+                    mVisualizeGridPaint.setColor(Color.argb(fillAlpha, 255, 255, 255));
+                    iconShape.drawShape(canvas, left, top, r, mVisualizeGridPaint);
+
+                    mVisualizeGridPaint.setStyle(Paint.Style.STROKE);
+                    mVisualizeGridPaint.setStrokeWidth(strokeW);
+                    mVisualizeGridPaint.setColor(Color.argb(rimAlpha, 255, 255, 255));
+                    iconShape.drawShape(
+                            canvas,
+                            left + strokeW * 0.5f,
+                            top + strokeW * 0.5f,
+                            Math.max(0f, r - strokeW * 0.5f),
+                            mVisualizeGridPaint);
+                } else {
+                    if (mContainerType == WORKSPACE) {
+                        Rect localCard = new Rect();
+                        org.avium.launcher.folder.AviumLargeFolderGrid.getIconBoundsForCellSize(
+                                mActivity,
+                                null,
+                                mTempOnDrawCellToRect.width(),
+                                mTempOnDrawCellToRect.height(),
+                                localCard);
+                        mVisualizeGridRect.set(
+                                mTempOnDrawCellToRect.left + localCard.left,
+                                mTempOnDrawCellToRect.top + localCard.top,
+                                mTempOnDrawCellToRect.left + localCard.right,
+                                mTempOnDrawCellToRect.top + localCard.bottom);
+                    } else {
+                        mVisualizeGridRect.set(mTempOnDrawCellToRect);
+                        mVisualizeGridRect.inset(paddingX, paddingY);
+                    }
+                    float cardR = org.avium.launcher.folder.AviumLargeFolderGrid
+                            .resolveCardCornerRadiusPx(
+                                    density,
+                                    mVisualizeGridRect.width(),
+                                    mVisualizeGridRect.height());
+
+                    mVisualizeGridPaint.setStyle(Paint.Style.FILL);
+                    mVisualizeGridPaint.setColor(Color.argb(fillAlpha, 255, 255, 255));
+                    canvas.drawRoundRect(mVisualizeGridRect, cardR, cardR, mVisualizeGridPaint);
+
+                    mVisualizeGridPaint.setStyle(Paint.Style.STROKE);
+                    mVisualizeGridPaint.setStrokeWidth(strokeW);
+                    mVisualizeGridPaint.setColor(Color.argb(rimAlpha, 255, 255, 255));
+                    mVisualizeGridRect.inset(strokeW * 0.5f, strokeW * 0.5f);
+                    canvas.drawRoundRect(
+                            mVisualizeGridRect,
+                            Math.max(0f, cardR - strokeW * 0.5f),
+                            Math.max(0f, cardR - strokeW * 0.5f),
+                            mVisualizeGridPaint);
+                }
                 canvas.restore();
             }
         }
@@ -1147,16 +1210,30 @@ public class CellLayout extends ViewGroup {
                 return true;
             }
 
+            float displacementPx = (float) Math.hypot(
+                    finalPreviewOffsetX - initPreviewOffsetX,
+                    finalPreviewOffsetY - initPreviewOffsetY);
+            final SpringAnimationBuilder spatialSpring = new SpringAnimationBuilder(getContext())
+                    .setStartValue(0f)
+                    .setEndValue(1f)
+                    .setStiffness(REORDER_SPATIAL_SPRING_STIFFNESS)
+                    .setDampingRatio(REORDER_SPATIAL_SPRING_DAMPING)
+                    .setMinimumVisibleChange(1f / Math.max(24f, displacementPx))
+                    .computeParams();
             ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
-            va.setDuration(duration);
+            va.setDuration(Math.max(duration, spatialSpring.getDuration()));
+            va.setInterpolator(Interpolators.LINEAR);
             mReorderAnimators.put(lp, va);
 
             va.addUpdateListener(new AnimatorUpdateListener() {
                 @Override
                 public void onAnimationUpdate(ValueAnimator animation) {
-                    float r = (Float) animation.getAnimatedValue();
-                    float x = (1 - r) * initPreviewOffsetX + r * finalPreviewOffsetX;
-                    float y = (1 - r) * initPreviewOffsetY + r * finalPreviewOffsetY;
+                    float r = spatialSpring.getInterpolatedValue(animation.getAnimatedFraction());
+                    if (Float.isNaN(r)) {
+                        r = animation.getAnimatedFraction();
+                    }
+                    float x = (1f - r) * initPreviewOffsetX + r * finalPreviewOffsetX;
+                    float y = (1f - r) * initPreviewOffsetY + r * finalPreviewOffsetY;
                     item.getTranslateDelegate().setTranslation(INDEX_REORDER_PREVIEW_OFFSET, x, y);
                 }
             });
@@ -1599,6 +1676,12 @@ public class CellLayout extends ViewGroup {
     /** Create area for resizing the widget in given the direction. */
     public boolean createAreaForResize(int cellX, int cellY, int spanX, int spanY,
             View dragView, int[] direction, boolean commit) {
+        return createAreaForResize(
+                cellX, cellY, spanX, spanY, dragView, direction, commit, /* showPreviewWobble= */ true);
+    }
+
+    public boolean createAreaForResize(int cellX, int cellY, int spanX, int spanY,
+            View dragView, int[] direction, boolean commit, boolean showPreviewWobble) {
         final ItemConfiguration swapSolution = checkAreaForResize(cellX, cellY, spanX, spanY,
                 dragView, direction);
 
@@ -1615,7 +1698,10 @@ public class CellLayout extends ViewGroup {
                 commitTempPlacement(null);
                 completeAndClearReorderPreviewAnimations();
                 setItemPlacementDirty(false);
-            } else {
+                if (!DESTRUCTIVE_REORDER) {
+                    setUseTempCoords(false);
+                }
+            } else if (showPreviewWobble) {
                 beginOrAdjustReorderPreviewAnimations(swapSolution, dragView,
                         ReorderPreviewAnimation.MODE_PREVIEW);
             }
@@ -1631,12 +1717,18 @@ public class CellLayout extends ViewGroup {
         }
         int[] direction = {spanX >= lp.cellHSpan ? 1 : -1, spanY >= lp.cellVSpan ? 1 : -1};
         return createAreaForResize(lp.getCellX(), lp.getCellY(), spanX, spanY, child, direction,
-                true);
+                true, false);
     }
 
     public boolean createAreaForAviumLargeFolderResize(int cellX, int cellY, int spanX, int spanY,
             View child, int[] direction, boolean commit) {
-        return createAreaForResize(cellX, cellY, spanX, spanY, child, direction, commit);
+        return createAreaForResize(cellX, cellY, spanX, spanY, child, direction, commit, true);
+    }
+
+    public boolean createAreaForAviumLargeFolderResize(int cellX, int cellY, int spanX, int spanY,
+            View child, int[] direction, boolean commit, boolean showPreviewWobble) {
+        return createAreaForResize(
+                cellX, cellY, spanX, spanY, child, direction, commit, showPreviewWobble);
     }
 
     public ReorderAlgorithm createReorderAlgorithm() {

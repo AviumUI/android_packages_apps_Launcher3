@@ -254,6 +254,10 @@ public class FloatingIconView extends FrameLayout implements
      */
     public static void getLocationBoundsForView(Launcher launcher, View v, boolean isOpening,
             RectF outRect, Rect outViewBounds) {
+        if (v instanceof org.avium.launcher.folder.AviumLargeFolderSlotIconView slotView) {
+            slotView.getSlotLocationBounds(launcher, isOpening, outRect, outViewBounds);
+            return;
+        }
         boolean ignoreTransform = !isOpening;
         if (v instanceof DeepShortcutView dsv) {
             v = dsv.getIconView();
@@ -581,6 +585,11 @@ public class FloatingIconView extends FrameLayout implements
                 // Clone when needed
                 btvDrawableSupplier = () -> btvIcon.getConstantState().newDrawable();
             }
+        } else if (v instanceof org.avium.launcher.folder.AviumLargeFolderSlotIconView slotView) {
+            btvIcon = slotView.getSlotFastBitmapDrawable();
+            btvDrawableSupplier = (btvIcon == null || btvIcon.getConstantState() == null)
+                    ? null
+                    : () -> btvIcon.getConstantState().newDrawable();
         } else {
             btvIcon = null;
             btvDrawableSupplier = null;

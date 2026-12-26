@@ -203,6 +203,10 @@ public class PreviewBackground extends DelegatedCellDrawing {
         outBounds.set(left, top, right, bottom);
     }
 
+    public void getBoundsForAvium(Rect outBounds) {
+        getBounds(outBounds);
+    }
+
     public int getRadius() {
         return previewSize / 2;
     }
@@ -250,7 +254,19 @@ public class PreviewBackground extends DelegatedCellDrawing {
         mPaint.setStyle(Paint.Style.FILL);
         mPaint.setColor(getBgColor());
 
-        getShape().drawShape(canvas, getOffsetX(), getOffsetY(), getScaledRadius(), mPaint);
+        ShapeDelegate shape = getShape();
+        shape.drawShape(canvas, getOffsetX(), getOffsetY(), getScaledRadius(), mPaint);
+        if (shape instanceof ShapeDelegate.RoundedSquare
+                && !(shape instanceof ShapeDelegate.Circle)) {
+            float sw = mStrokeWidth;
+            mPaint.setStyle(Paint.Style.STROKE);
+            mPaint.setStrokeWidth(sw);
+            mPaint.setColor(setColorAlphaBound(
+                    mContext.getColor(R.color.materialColorOutlineVariant),
+                    Math.round(255f * 0.42f)));
+            shape.drawShape(canvas, getOffsetX() + sw / 2f, getOffsetY() + sw / 2f,
+                    getScaledRadius() - sw / 2f, mPaint);
+        }
         drawShadow(canvas);
     }
 

@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
 /*
-**
-** Copyright 2021, The Android Open Source Project
+** Copyright 2026, The AviumUI Project
 **
 ** Licensed under the Apache License, Version 2.0 (the "License");
 ** you may not use this file except in compliance with the License.
@@ -19,20 +18,22 @@
 -->
 
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_active="true" >
-        <shape android:shape="rectangle" >
+    <item android:state_active="true">
+        <shape android:shape="rectangle">
             <stroke
-                android:width="@dimen/spring_loaded_panel_border"
-                android:color="?attr/workspaceAccentColor" />
-            <solid android:color="@color/cell_layout_bg_color"/>
-            <corners android:radius="?android:attr/dialogCornerRadius" />
-
+                android:width="0.8dp"
+                android:color="#30FFFFFF" />
+            <solid android:color="#1EFFFFFF" />
+            <corners android:radius="28dp" />
         </shape>
     </item>
     <item>
-        <shape android:shape="rectangle" >
-            <solid android:color="@color/cell_layout_bg_color"/>
-            <corners android:radius="?android:attr/dialogCornerRadius" />
+        <shape android:shape="rectangle">
+            <stroke
+                android:width="0.8dp"
+                android:color="#1CFFFFFF" />
+            <solid android:color="#14FFFFFF" />
+            <corners android:radius="28dp" />
         </shape>
     </item>
 </selector>

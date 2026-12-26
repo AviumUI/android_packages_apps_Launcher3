@@ -16,12 +16,17 @@
 
 package org.avium.launcher.folder;
 
+import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPLICATION;
+
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.os.UserHandle;
+import android.text.TextUtils;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewParent;
+
+import androidx.annotation.Nullable;
 
 import com.android.launcher3.Launcher;
 import com.android.launcher3.folder.FolderIcon;
@@ -29,6 +34,7 @@ import com.android.launcher3.model.data.FolderInfo;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.touch.ItemClickHandler;
+import com.android.launcher3.util.StableViewInfo;
 import com.android.launcher3.views.FloatingIconView;
 
 import java.lang.ref.WeakReference;
@@ -44,8 +50,11 @@ public final class AviumLargeFolderManager {
     public static final int MIN_LARGE_FOLDER_SPAN = 1;
 
     private static WeakReference<FolderIcon> sLastLaunchedFolderIcon = new WeakReference<>(null);
+    private static WeakReference<ItemInfo> sLastLaunchedItem = new WeakReference<>(null);
     private static String sLastLaunchedPackage;
     private static UserHandle sLastLaunchedUser;
+    private static WeakReference<AviumLargeFolderSlotIconView> sActiveSlotProxy =
+            new WeakReference<>(null);
     private static final WeakHashMap<FolderIcon, List<Runnable>> sScheduledRestoreCallbacks =
             new WeakHashMap<>();
 
@@ -71,6 +80,7 @@ public final class AviumLargeFolderManager {
         folderIcon.setScaleX(1f);
         folderIcon.setScaleY(1f);
         folderIcon.setIconVisible(true);
+        folderIcon.getFloatingViewTextAlpha().setValue(1f);
         syncIconState(folderIcon);
         folderIcon.invalidate();
         ViewParent parent = folderIcon.getParent();
@@ -105,7 +115,7 @@ public final class AviumLargeFolderManager {
             sScheduledRestoreCallbacks.remove(folderIcon);
         };
         callbacks.add(clearCallback);
-        folderIcon.postDelayed(clearCallback, 1500);
+        folderIcon.postDelayed(clearCallback, 1200);
     }
 
     public static void hideIconForOpenAnimation(FolderIcon folderIcon) {
@@ -113,10 +123,8 @@ public final class AviumLargeFolderManager {
             return;
         }
         cancelScheduledRestore(folderIcon);
-        clearLastLaunchedFolder(folderIcon);
-        folderIcon.clearLeaveBehindIfExists();
         folderIcon.setIconVisible(false);
-        syncIconState(folderIcon);
+        folderIcon.invalidate();
     }
 
     public static boolean getIconBoundsInDragLayer(
@@ -137,8 +145,9 @@ public final class AviumLargeFolderManager {
     }
 
     public static void syncIconState(FolderIcon folderIcon) {
-        boolean isLarge = isLargeFolder(folderIcon.mInfo);
-        folderIcon.setTextVisible(!isLarge);
+        boolean showLabel = folderIcon.getFolderName() != null
+                && folderIcon.getFolderName().shouldShowLabel();
+        folderIcon.setTextVisible(showLabel);
         folderIcon.invalidate();
     }
 
@@ -149,36 +158,129 @@ public final class AviumLargeFolderManager {
         ItemInfo itemInfo = AviumLargeFolderGrid.getDirectLaunchItem(
                 folderIcon, event.getX(), event.getY());
         if (itemInfo instanceof WorkspaceItemInfo workspaceItemInfo) {
+            Launcher launcher = Launcher.getLauncher(folderIcon.getContext());
             rememberLaunchedFolder(folderIcon, workspaceItemInfo);
-            ItemClickHandler.onClickAppShortcut(
-                    null, workspaceItemInfo, Launcher.getLauncher(folderIcon.getContext()));
+            AviumLargeFolderSlotIconView slotProxy =
+                    obtainSlotProxy(launcher, folderIcon, workspaceItemInfo, true /* isOpening */);
+            ItemClickHandler.onClickAppShortcut(slotProxy, workspaceItemInfo, launcher);
             return true;
         }
         return false;
     }
 
-    public static View resolveClosingTarget(View preferredTarget, String packageName, UserHandle user) {
+    public static View resolveClosingTarget(
+            View preferredTarget, String packageName, UserHandle user) {
+        Launcher launcher = preferredTarget != null
+                ? Launcher.getLauncher(preferredTarget.getContext())
+                : null;
+        return resolveClosingTarget(launcher, preferredTarget, null, packageName, user);
+    }
+
+    public static View resolveClosingTarget(
+            @Nullable Launcher launcher,
+            @Nullable View preferredTarget,
+            @Nullable StableViewInfo svi,
+            @Nullable String packageName,
+            @Nullable UserHandle user) {
+        if (preferredTarget instanceof AviumLargeFolderSlotIconView) {
+            return preferredTarget;
+        }
+        FolderIcon folderIcon = null;
         if (isLargeFolderIcon(preferredTarget)) {
+            folderIcon = (FolderIcon) preferredTarget;
+        } else {
+            FolderIcon remembered = sLastLaunchedFolderIcon.get();
+            if (remembered != null && remembered.isAttachedToWindow()
+                    && isLargeFolder(remembered.mInfo)
+                    && packageName != null && user != null
+                    && packageName.equals(sLastLaunchedPackage)
+                    && user.equals(sLastLaunchedUser)) {
+                folderIcon = remembered;
+            }
+        }
+        if (folderIcon == null) {
             return preferredTarget;
         }
-        FolderIcon folderIcon = sLastLaunchedFolderIcon.get();
-        if (folderIcon == null || !isLargeFolder(folderIcon.mInfo)) {
-            return preferredTarget;
-        }
-        if (packageName == null || user == null || sLastLaunchedPackage == null
-                || sLastLaunchedUser == null) {
-            return preferredTarget;
-        }
-        if (!packageName.equals(sLastLaunchedPackage) || !user.equals(sLastLaunchedUser)) {
-            return preferredTarget;
+        if (launcher == null) {
+            launcher = Launcher.getLauncher(folderIcon.getContext());
         }
         prepareIconForTransition(folderIcon);
+
+        ItemInfo matchedItem = findMatchingFolderItem(folderIcon, svi, packageName, user);
+        if (matchedItem != null && launcher != null) {
+            Rect checkSlotRect = new Rect();
+            if (AviumLargeFolderGrid.getItemVisualSlotBounds(
+                    folderIcon,
+                    matchedItem,
+                    folderIcon.getAviumLargeFolderIconRenderer().getHiddenDropItem(),
+                    checkSlotRect)) {
+                return obtainSlotProxy(launcher, folderIcon, matchedItem, false /* isOpening */);
+            }
+        }
         return folderIcon;
+    }
+
+    @Nullable
+    private static ItemInfo findMatchingFolderItem(
+            FolderIcon folderIcon,
+            @Nullable StableViewInfo svi,
+            @Nullable String packageName,
+            @Nullable UserHandle user) {
+        if (folderIcon.mInfo == null) {
+            return null;
+        }
+        List<ItemInfo> contents = folderIcon.mInfo.getContents();
+        if (svi != null) {
+            for (ItemInfo item : contents) {
+                if (svi.matches(item)) {
+                    return item;
+                }
+            }
+        }
+        ItemInfo rememberedItem = sLastLaunchedItem.get();
+        if (rememberedItem != null
+                && contents.contains(rememberedItem)
+                && (packageName == null
+                        || TextUtils.equals(rememberedItem.getTargetPackage(), packageName))
+                && (user == null || user.equals(rememberedItem.user))) {
+            return rememberedItem;
+        }
+        if (packageName != null && user != null) {
+            for (ItemInfo item : contents) {
+                if (item != null
+                        && item.itemType == ITEM_TYPE_APPLICATION
+                        && user.equals(item.user)
+                        && TextUtils.equals(item.getTargetPackage(), packageName)) {
+                    return item;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static AviumLargeFolderSlotIconView obtainSlotProxy(
+            Launcher launcher,
+            FolderIcon folderIcon,
+            ItemInfo itemInfo,
+            boolean isOpening) {
+        AviumLargeFolderSlotIconView existing = sActiveSlotProxy.get();
+        if (existing != null && existing.getContext() == launcher) {
+            existing.attachAndBind(folderIcon, itemInfo, isOpening);
+            return existing;
+        }
+        if (existing != null) {
+            existing.detachAndRestore();
+        }
+        AviumLargeFolderSlotIconView proxy = new AviumLargeFolderSlotIconView(launcher);
+        sActiveSlotProxy = new WeakReference<>(proxy);
+        proxy.attachAndBind(folderIcon, itemInfo, isOpening);
+        return proxy;
     }
 
     private static void rememberLaunchedFolder(
             FolderIcon folderIcon, WorkspaceItemInfo workspaceItemInfo) {
         sLastLaunchedFolderIcon = new WeakReference<>(folderIcon);
+        sLastLaunchedItem = new WeakReference<>(workspaceItemInfo);
         sLastLaunchedPackage = workspaceItemInfo.getTargetPackage();
         sLastLaunchedUser = workspaceItemInfo.user;
         prepareIconForTransition(folderIcon);
@@ -187,6 +289,7 @@ public final class AviumLargeFolderManager {
     private static void clearLastLaunchedFolder(FolderIcon folderIcon) {
         if (sLastLaunchedFolderIcon.get() == folderIcon) {
             sLastLaunchedFolderIcon.clear();
+            sLastLaunchedItem.clear();
             sLastLaunchedPackage = null;
             sLastLaunchedUser = null;
         }

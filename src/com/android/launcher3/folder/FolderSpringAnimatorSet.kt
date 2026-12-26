@@ -43,6 +43,7 @@ import com.android.launcher3.util.DefaultsValueProvider
 import com.android.launcher3.util.MultiPropertyFactory
 import com.android.launcher3.util.MultiPropertyFactory.*
 import com.android.launcher3.util.Themes
+import org.avium.launcher.folder.AviumLargeFolderAnimationHelper
 import org.avium.launcher.folder.AviumLargeFolderManager
 
 /** Holder for Animators created from [FolderAnimationSpringBuilderManager] */
@@ -105,22 +106,33 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
             val animatorSet = AnimatorSet()
             val isLargeFolder = AviumLargeFolderManager.isLargeFolder(folder.mInfo)
             if (isLargeFolder) {
-                setupLargeFolder(folder, folderAnimData)
-                addLargeFolderContainerAnimators(
+                AviumLargeFolderAnimationHelper.populateMorphAnimators(
                     folder,
                     animatorSet,
-                    folderAnimData,
-                    stiffnessShapePosition,
-                    dampingShapePosition,
+                    folderAnimData.isOpening,
                 )
-                addAlphaAndColorAnimators(folder, animatorSet, folderAnimData)
                 addWorkspaceAnimators(
                     folder.context,
                     animatorSet,
                     folderAnimData.isOpening,
                     launcherDelegate,
                     isOnDesktop,
+                    stiffnessOverride = if (folderAnimData.isOpening) STIFFNESS_LAUNCHER_SCRIM else 440f,
+                    dampingOverride = if (folderAnimData.isOpening) DAMPING_LAUNCHER_SCRIM else 0.95f,
+                    scaleMinChangeOverride = if (folderAnimData.isOpening) MIN_VISIBLE_CHANGE_SCALE else 0.0035f,
                 )
+                if (!isOnDesktop) {
+                    launcherDelegate.launcher?.depthController?.folderZoom?.let {
+                        addWallpaperZoomAnimator(
+                            folder.context,
+                            animatorSet,
+                            folderAnimData.isOpening,
+                            it,
+                            if (folderAnimData.isOpening) stiffnessShapePosition else 430f,
+                            if (folderAnimData.isOpening) dampingShapePosition else 0.95f,
+                        )
+                    }
+                }
                 return FolderSpringAnimatorSet(animatorSet)
             }
             setupFolder(folder, folderAnimData)
@@ -539,6 +551,9 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
             isOpening: Boolean,
             launcherDelegate: LauncherDelegate,
             isOnDesktop: Boolean,
+            stiffnessOverride: Float = STIFFNESS_LAUNCHER_SCRIM,
+            dampingOverride: Float = DAMPING_LAUNCHER_SCRIM,
+            scaleMinChangeOverride: Float = MIN_VISIBLE_CHANGE_SCALE,
         ) {
             val launcher = launcherDelegate.launcher ?: return
             val scrimView = launcher.scrimView
@@ -549,8 +564,8 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                 animatorSet = animatorSet,
                 isOpening = isOpening,
                 startDelay = 0,
-                stiffness = STIFFNESS_LAUNCHER_SCRIM,
-                damping = DAMPING_LAUNCHER_SCRIM,
+                stiffness = stiffnessOverride,
+                damping = dampingOverride,
                 startValue = 0f,
                 endValue = finalScrimAlpha,
                 minVisibleChange = MIN_VISIBLE_CHANGE_ALPHA,
@@ -568,11 +583,11 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                     animatorSet = animatorSet,
                     isOpening = isOpening,
                     startDelay = 0,
-                    stiffness = STIFFNESS_LAUNCHER_SCRIM,
-                    damping = DAMPING_LAUNCHER_SCRIM,
+                    stiffness = stiffnessOverride,
+                    damping = dampingOverride,
                     startValue = 1f,
                     endValue = LAUNCHER_SCALE,
-                    minVisibleChange = MIN_VISIBLE_CHANGE_SCALE,
+                    minVisibleChange = scaleMinChangeOverride,
                     property = workspaceScale,
                     view = workspace,
                 )
@@ -581,11 +596,11 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                     animatorSet = animatorSet,
                     isOpening = isOpening,
                     startDelay = 0,
-                    stiffness = STIFFNESS_LAUNCHER_SCRIM,
-                    damping = DAMPING_LAUNCHER_SCRIM,
+                    stiffness = stiffnessOverride,
+                    damping = dampingOverride,
                     startValue = 1f,
                     endValue = LAUNCHER_SCALE,
-                    minVisibleChange = MIN_VISIBLE_CHANGE_SCALE,
+                    minVisibleChange = scaleMinChangeOverride,
                     property = hotseatScale,
                     view = hotseat,
                 )

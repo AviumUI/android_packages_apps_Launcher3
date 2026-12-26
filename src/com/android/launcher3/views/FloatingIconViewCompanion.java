@@ -26,6 +26,9 @@ import android.view.View;
 public interface FloatingIconViewCompanion {
     void setIconVisible(boolean visible);
     void setForceHideDot(boolean hide);
+    default void setForceHideDotImmediate(boolean hide) {
+        setForceHideDot(hide);
+    }
     default void setForceHideRing(boolean hide) {}
 
     /**
@@ -34,7 +37,7 @@ public interface FloatingIconViewCompanion {
     static void setPropertiesVisible(View view, boolean visible) {
         if (view instanceof FloatingIconViewCompanion) {
             ((FloatingIconViewCompanion) view).setIconVisible(visible);
-            ((FloatingIconViewCompanion) view).setForceHideDot(!visible);
+            ((FloatingIconViewCompanion) view).setForceHideDotImmediate(!visible);
             ((FloatingIconViewCompanion) view).setForceHideRing(!visible);
         } else {
             view.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);

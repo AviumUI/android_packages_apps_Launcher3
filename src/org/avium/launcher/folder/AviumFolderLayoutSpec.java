@@ -20,12 +20,12 @@ import com.android.launcher3.Utilities;
 
 public final class AviumFolderLayoutSpec {
 
-    private static final float OPEN_VERTICAL_OFFSET_DP = 48f;
-    private static final float TITLE_TEXT_SCALE = 2.00f;
-    private static final float TITLE_AREA_HEIGHT_SCALE = 1.75f;
+    private static final float OPEN_VERTICAL_OFFSET_DP = 44f;
+    private static final float OPEN_TITLE_TEXT_SIZE_SP = 20f;
+    private static final float TITLE_AREA_HEIGHT_DP = 56f;
 
-    public static float getTitleTextScale() {
-        return TITLE_TEXT_SCALE;
+    public static float getOpenTitleTextSizeSp() {
+        return OPEN_TITLE_TEXT_SIZE_SP;
     }
 
     public static int getOpenVerticalOffsetPx() {
@@ -33,7 +33,7 @@ public final class AviumFolderLayoutSpec {
     }
 
     public static int getTitleAreaHeight(int footerHeight) {
-        return Math.round(footerHeight * TITLE_AREA_HEIGHT_SCALE);
+        return Math.max(Utilities.dpToPx(TITLE_AREA_HEIGHT_DP), Math.round(footerHeight * 1.15f));
     }
 
     public static int getContentAreaTop(int paddingTop, int footerHeight) {

@@ -145,9 +145,6 @@ public class AviumFolderSizeSheet extends AbstractSlideInView<Launcher> {
         mMaxSpanY = maxSpanY;
         for (int spanY = 1; spanY <= maxSpanY; spanY++) {
             for (int spanX = 1; spanX <= maxSpanX; spanX++) {
-                if (spanX == 1 && spanY == 1) {
-                    continue;
-                }
                 options.add(new SizeOption(spanX, spanY));
             }
         }

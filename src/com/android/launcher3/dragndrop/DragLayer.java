@@ -316,7 +316,28 @@ public class DragLayer extends BaseDragLayer<Launcher> implements LauncherOverla
         }
 
         child.setVisibility(INVISIBLE);
-        Runnable onCompleteRunnable = () -> child.setVisibility(VISIBLE);
+        Runnable onCompleteRunnable = () -> {
+            child.setVisibility(VISIBLE);
+            if (child instanceof com.android.launcher3.popup.IconViewController ivc) {
+                var textAlpha = ivc.getFloatingViewTextAlpha();
+                if (textAlpha != null) {
+                    textAlpha.setValue(0f);
+                    android.animation.Animator fade = textAlpha.animateToValue(1f);
+                    fade.setDuration(200);
+                    fade.setInterpolator(com.android.app.animation.Interpolators.DECELERATE);
+                    fade.start();
+                }
+            }
+            if (child instanceof com.android.launcher3.BubbleTextView btv && btv.hasDot()) {
+                btv.animateDotScale(0f, 1f);
+            } else if (child instanceof com.android.launcher3.folder.FolderIcon fi) {
+                if (org.avium.launcher.folder.AviumLargeFolderManager.isLargeFolder(fi.mInfo)) {
+                    fi.getAviumLargeFolderIconRenderer().animateAllVisibleDotsAppear(fi);
+                } else if (fi.hasDot()) {
+                    fi.animateDotScale(0f, 1f);
+                }
+            }
+        };
         animateViewIntoPosition(dragView, toX, toY, 1, toScale, toScale,
                 onCompleteRunnable, ANIMATION_END_DISAPPEAR, duration, anchorView);
     }

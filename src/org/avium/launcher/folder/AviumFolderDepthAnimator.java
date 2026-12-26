@@ -16,19 +16,14 @@
 
 package org.avium.launcher.folder;
 
-import android.animation.Animator;
 import android.animation.AnimatorSet;
 import android.content.res.Resources;
 
-import com.android.launcher3.R;
-import com.android.launcher3.util.MultiPropertyFactory.MultiProperty;
 import com.android.launcher3.views.ActivityContext;
 
 import org.avium.launcher.FolderDepthController;
 
 public final class AviumFolderDepthAnimator {
-
-    private static final float OPEN_FOLDER_DEPTH = 0.3f;
 
     public static void addAnimator(
             AnimatorSet animatorSet, ActivityContext activityContext, Resources resources,
@@ -37,12 +32,11 @@ public final class AviumFolderDepthAnimator {
         if (folderDepthController == null) {
             return;
         }
+        // Set the destination folder overlay blur state immediately on frame 0 so
+        // BaseDepthControllerImpl's 120Hz AviumChoreographerBlurDriver (BLUR_IN / BLUR_OUT +
+        // AviumBlurFocusCurve) owns the smooth focus transition without ValueAnimator delay or
+        // racing with state transitions (e.g. Folder drag-exit -> SPRING_LOADED).
         folderDepthController.animateFolderBlur(isOpening);
-        MultiProperty folderDepth = folderDepthController.getFolderDepthProperty();
-        Animator depthAnimator = folderDepth.animateToValue(isOpening ? OPEN_FOLDER_DEPTH : 0f);
-        depthAnimator.setDuration(resources.getInteger(
-                R.integer.config_materialFolderExpandDuration));
-        animatorSet.play(depthAnimator);
     }
 
     public static void setDepth(ActivityContext activityContext, float depth) {
@@ -50,9 +44,11 @@ public final class AviumFolderDepthAnimator {
         if (folderDepthController == null) {
             return;
         }
-        folderDepthController.animateFolderBlur(depth > 0f);
-        MultiProperty folderDepth = folderDepthController.getFolderDepthProperty();
-        folderDepth.setValue(depth);
+        boolean active = depth > 0f;
+        folderDepthController.animateFolderBlur(active);
+        if (!active) {
+            folderDepthController.getFolderDepthProperty().setValue(0f);
+        }
     }
 
     private static FolderDepthController getFolderDepthController(ActivityContext activityContext) {

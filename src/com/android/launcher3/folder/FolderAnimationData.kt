@@ -23,6 +23,7 @@ import com.android.launcher3.Utilities
 import com.android.launcher3.folder.FolderAnimationSpringBuilderManager.Companion.getBubbleTextView
 import com.android.launcher3.folder.FolderAnimationSpringBuilderManager.Companion.getPreviewIconsOnPage
 import com.android.launcher3.views.BaseDragLayer
+import org.avium.launcher.folder.AviumLargeFolderAnimationHelper
 import org.avium.launcher.folder.AviumLargeFolderManager
 
 /** Position and Scale values for animating opened/closed [Folder] */
@@ -85,8 +86,10 @@ data class FolderAnimationData(
             // Get scale and position of FolderIcon relative to DragLayer
             val folderIconWorkspacePosition = Rect()
             val scaleRelativeToDragLayer: Float =
-                mActivityContext.dragLayer.getDescendantRectRelativeToSelf(
+                AviumLargeFolderAnimationHelper.resolveTargetFolderIconRectInDragLayer(
+                    mActivityContext,
                     folderIcon,
+                    isOpening,
                     folderIconWorkspacePosition,
                 )
             val scaledFolderRadius: Int = previewBackground.scaledRadius

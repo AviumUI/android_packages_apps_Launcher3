@@ -350,13 +350,14 @@ open class PopupContainer<T : ActivityContext>(
                 if (iconViewController == null || !updateIconUi || options.hasStartDragOffset())
                     return
                 iconViewController.setForceHideDot(true)
-                if (mIsAboveIcon) {
-                    // Hide only the icon, keep the text visible.
-                    iconViewController.setIconVisible(false)
-                    originalView.visibility = VISIBLE
-                } else {
-                    // Hide both the icon and text.
-                    originalView.visibility = INVISIBLE
+                iconViewController.setIconVisible(false)
+                originalView.visibility = VISIBLE
+                if (!mIsAboveIcon) {
+                    // Smoothly fade the text label out instead of snapping originalView INVISIBLE.
+                    iconViewController.getFloatingViewTextAlpha()?.animateToValue(0f)?.apply {
+                        duration = 160
+                        start()
+                    }
                 }
             }
 
@@ -368,9 +369,15 @@ open class PopupContainer<T : ActivityContext>(
                     originalView.visibility = INVISIBLE
                 } else {
                     if (!mIsAboveIcon) {
-                        // Show the icon but keep the text hidden.
+                        // Show the icon while letting the text fade-out complete smoothly to 0f.
                         originalView.visibility = VISIBLE
-                        iconViewController.getFloatingViewTextAlpha()?.value = 0f
+                        val textAlpha = iconViewController.getFloatingViewTextAlpha()
+                        if (textAlpha != null && textAlpha.value > 0f) {
+                            textAlpha.animateToValue(0f).apply {
+                                duration = 120
+                                start()
+                            }
+                        }
                     }
                 }
             }

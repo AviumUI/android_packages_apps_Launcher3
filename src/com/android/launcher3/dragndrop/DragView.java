@@ -68,6 +68,9 @@ import com.android.launcher3.util.RunnableList;
 import com.android.launcher3.util.ViewEx;
 import com.android.launcher3.views.ActivityContext;
 import com.android.launcher3.views.BaseDragLayer;
+import androidx.dynamicanimation.animation.DynamicAnimation;
+import androidx.dynamicanimation.animation.SpringAnimation;
+import org.avium.launcher.theme.AviumMotionSpecs;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -107,6 +110,8 @@ public class DragView extends FrameLayout {
     private final RunnableList mDragStartAnimated = new RunnableList();
     private final RunnableList mInitialZoomAnimated = new RunnableList();
     private Animator mAnimator;
+    private SpringAnimation mLiftScaleXAnim;
+    private SpringAnimation mLiftScaleYAnim;
 
     private int mLastTouchX;
     private int mLastTouchY;
@@ -183,17 +188,33 @@ public class DragView extends FrameLayout {
 
         mEndScale = (width + finalScaleDps) / width;
 
+        // Explicitly anchor scale pivot at visual center BEFORE setting initial scale so
+        // frame-0 rendering (prior to DragLayer.onLayout) never scales around (0, 0).
+        setPivotX(width * 0.5f);
+        setPivotY(height * 0.5f);
+
         // Set the initial scale to avoid any jumps
         setScaleX(initialScale);
         setScaleY(initialScale);
 
-        // Animate the view into the correct position
+        // Expressive spring pick-up lift when long-pressing an icon or folder
         if (initialScale != mEndScale && width > 0) {
-            mAnimator = ObjectAnimator.ofFloat(this, LauncherAnimUtils.SCALE_PROPERTY, mEndScale);
-            mAnimator.setDuration(VIEW_ZOOM_DURATION);
-            mAnimator.addListener(forEndCallback(mInitialZoomAnimated::executeAllAndDestroy));
-            // Post the animation to skip other expensive work happening on the first frame
-            mActivity.getUiExecutor().post(() -> mAnimator.start());
+            mAnimator = ValueAnimator.ofFloat(0, 1);
+            mLiftScaleXAnim = AviumMotionSpecs.createSpring(
+                    this, DynamicAnimation.SCALE_X, mEndScale, 680f, 0.68f);
+            mLiftScaleYAnim = AviumMotionSpecs.createSpring(
+                    this, DynamicAnimation.SCALE_Y, mEndScale, 680f, 0.68f);
+            mLiftScaleXAnim.setStartValue(initialScale);
+            mLiftScaleYAnim.setStartValue(initialScale);
+            mLiftScaleXAnim.addEndListener((anim, canceled, value, velocity) ->
+                    mInitialZoomAnimated.executeAllAndDestroy());
+            mActivity.getUiExecutor().post(() -> {
+                if (!isAttachedToWindow()) return;
+                setPivotX(mWidth * 0.5f);
+                setPivotY(mHeight * 0.5f);
+                if (mLiftScaleXAnim != null) mLiftScaleXAnim.start();
+                if (mLiftScaleYAnim != null) mLiftScaleYAnim.start();
+            });
         } else {
             mAnimator = ValueAnimator.ofFloat(0, 1);
             mInitialZoomAnimated.executeAllAndDestroy();
@@ -354,6 +375,15 @@ public class DragView extends FrameLayout {
         super.onMeasure(makeMeasureSpec(mWidth, EXACTLY), makeMeasureSpec(mHeight, EXACTLY));
     }
 
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        if (w > 0 && h > 0) {
+            setPivotX(w * 0.5f);
+            setPivotY(h * 0.5f);
+        }
+    }
+
     public int getDragRegionWidth() {
         return mDragRegion.width();
     }
@@ -452,6 +482,8 @@ public class DragView extends FrameLayout {
 
     public void cancelAnimation() {
         if (mAnimator.isRunning()) mAnimator.cancel();
+        if (mLiftScaleXAnim != null) mLiftScaleXAnim.cancel();
+        if (mLiftScaleYAnim != null) mLiftScaleYAnim.cancel();
         mDragStartAnimated.executeAllAndDestroy();
     }
 

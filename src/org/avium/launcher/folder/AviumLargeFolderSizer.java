@@ -30,8 +30,13 @@ import com.android.launcher3.views.ActivityContext;
 public final class AviumLargeFolderSizer {
 
     public static void enlargeFolder(ActivityContext activityContext, ItemInfo itemInfo, View view) {
-        AbstractFloatingView.closeAllOpenViews(activityContext);
+        AbstractFloatingView.closeAllOpenViewsExcept(
+                activityContext, true /* animate */, AbstractFloatingView.TYPE_WIDGET_RESIZE_FRAME);
         if (itemInfo instanceof FolderInfo folderInfo && view instanceof FolderIcon folderIcon) {
+            if (AviumLargeFolderResizeFrame.animateProgrammaticToggle(
+                    activityContext, folderIcon, folderInfo, true /* enlarge */)) {
+                return;
+            }
             setFolderSize(activityContext, folderIcon, folderInfo,
                     AviumLargeFolderManager.LARGE_FOLDER_SPAN,
                     AviumLargeFolderManager.LARGE_FOLDER_SPAN);
@@ -39,8 +44,13 @@ public final class AviumLargeFolderSizer {
     }
 
     public static void shrinkFolder(ActivityContext activityContext, ItemInfo itemInfo, View view) {
-        AbstractFloatingView.closeAllOpenViews(activityContext);
+        AbstractFloatingView.closeAllOpenViewsExcept(
+                activityContext, true /* animate */, AbstractFloatingView.TYPE_WIDGET_RESIZE_FRAME);
         if (itemInfo instanceof FolderInfo folderInfo && view instanceof FolderIcon folderIcon) {
+            if (AviumLargeFolderResizeFrame.animateProgrammaticToggle(
+                    activityContext, folderIcon, folderInfo, false /* enlarge */)) {
+                return;
+            }
             setNormalFolder(activityContext, folderIcon, folderInfo);
         }
     }

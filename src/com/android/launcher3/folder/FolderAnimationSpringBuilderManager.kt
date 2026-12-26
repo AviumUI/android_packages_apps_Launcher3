@@ -48,7 +48,13 @@ class FolderAnimationSpringBuilderManager(
 ) : FolderAnimationCreator {
     override fun createAnimatorSet(isOpening: Boolean): AnimatorSet {
         // Since we scale down workspace/hotseat when opening folder,
-        // need to have initial values to find starting folder icon location
+        // temporarily reset to 1f to measure target coordinates, then restore live scale on close
+        // so Workspace/Hotseat never flash 1f on frame 0 of closing.
+        val launcher = launcherDelegate.launcher
+        val wsScaleProp = WORKSPACE_SCALE_PROPERTY_FACTORY.get(SCALE_INDEX_FOLDER_ANIM)
+        val hsScaleProp = HOTSEAT_SCALE_PROPERTY_FACTORY.get(SCALE_INDEX_FOLDER_ANIM)
+        val savedWsScale = if (!isOpening && launcher != null) wsScaleProp.get(launcher.workspace) else 1f
+        val savedHsScale = if (!isOpening && launcher != null) hsScaleProp.get(launcher.hotseat) else 1f
         resetLauncherScale(launcherDelegate)
         val folderAnimData: FolderAnimationData = folder.getAnimationData(isOpening)
         val clipRevealData: ClipRevealData = folder.getClipRevealData(shapeDelegate, folderAnimData)
@@ -58,6 +64,10 @@ class FolderAnimationSpringBuilderManager(
             } else {
                 folder.getIconAnimationDataList(folderAnimData)
             }
+        if (!isOpening && launcher != null) {
+            wsScaleProp.set(launcher.workspace, savedWsScale)
+            hsScaleProp.set(launcher.hotseat, savedHsScale)
+        }
         return FolderSpringAnimatorSet.build(
                 folder = folder,
                 launcherDelegate = launcherDelegate,

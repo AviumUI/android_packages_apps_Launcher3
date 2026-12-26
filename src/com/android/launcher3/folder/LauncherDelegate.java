@@ -31,6 +31,7 @@ import com.android.launcher3.model.data.FolderInfo;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.views.ActivityContext;
 import com.android.launcher3.views.BaseDragLayer;
+import org.avium.launcher.folder.AviumLargeFolderManager;
 
 import java.util.function.Consumer;
 
@@ -75,10 +76,16 @@ public class LauncherDelegate {
 
                     if (itemCount == 1) {
                         // Move the item from the folder to the workspace, in the position of the
-                        // folder
+                        // folder, always resetting span back to 1x1 even if dissolving a large folder.
                         CellLayout cellLayout = mLauncher.getCellLayout(info.container,
                                 mLauncher.getCellPosMapper().mapModelToPresenter(info).screenId);
-                        finalItem =  info.getContents().remove(0);
+                        finalItem = info.getContents().remove(0);
+                        finalItem.container = info.container;
+                        finalItem.screenId = info.screenId;
+                        finalItem.cellX = info.cellX;
+                        finalItem.cellY = info.cellY;
+                        finalItem.spanX = 1;
+                        finalItem.spanY = 1;
                         newIcon = mLauncher.getItemInflater().inflateItem(finalItem, cellLayout);
                         mLauncher.getModelWriter().addOrMoveItemInDatabase(finalItem,
                                 info.container, info.screenId, info.cellX, info.cellY);
@@ -90,11 +97,11 @@ public class LauncherDelegate {
                             true /* deleteFromDb */,
                             "folder removed because there's only 1 item in it");
 
-                    if (newIcon != null) {
+                    if (newIcon != null && finalItem != null) {
                         // We add the child after removing the folder to prevent both from existing
                         // at the same time in the CellLayout.  We need to add the new item with
                         // addInScreenFromBind() to ensure that hotseat items are placed correctly.
-                        mLauncher.getWorkspace().addInScreenFromBind(newIcon, info);
+                        mLauncher.getWorkspace().addInScreenFromBind(newIcon, finalItem);
 
                         // Focus the newly created child
                         newIcon.requestFocus();
@@ -111,7 +118,7 @@ public class LauncherDelegate {
             }
         };
         View finalChild = folder.mContent.getLastItem();
-        if (finalChild != null) {
+        if (finalChild != null && !AviumLargeFolderManager.isLargeFolder(folder.mInfo)) {
             folder.mFolderIcon.performDestroyAnimation(onCompleteRunnable);
         } else {
             onCompleteRunnable.run();

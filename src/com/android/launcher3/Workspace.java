@@ -174,6 +174,8 @@ import com.android.launcher3.util.WallpaperOffsetInterpolator;
 import com.android.launcher3.widget.LauncherAppWidgetHostView;
 import com.android.launcher3.widget.PendingAddShortcutInfo;
 import com.android.launcher3.widget.PendingAddWidgetInfo;
+import androidx.dynamicanimation.animation.DynamicAnimation;
+import org.avium.launcher.theme.AviumMotionSpecs;
 import com.android.launcher3.widget.util.WidgetSizeHandler;
 import com.android.systemui.plugins.shared.LauncherOverlayManager.LauncherOverlayCallbacks;
 import com.android.systemui.plugins.shared.LauncherOverlayManager.LauncherOverlayTouchProxy;
@@ -633,8 +635,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             mAccessibilityDragListener.onDragSessionStart(dragObject, options);
         }
 
+        boolean dragStayingInOpenFolder =
+                dragObject.dragSource instanceof Folder && Folder.getOpen(mLauncher) != null;
         if (!enableDragStartEndMultiDispatch()) {
-            if (!mLauncher.isInState(EDIT_MODE)) {
+            if (!mLauncher.isInState(EDIT_MODE) && !dragStayingInOpenFolder) {
                 mLauncher.getStateManager().goToState(
                         (enableCursorDrivenWorkflows() && options.isMouseDrag)
                                 ? DESKTOP_DRAG_MODE : SPRING_LOADED);
@@ -652,8 +656,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             enforceDragParity("onDragStart", 0, 0);
         }
 
+        boolean dragStayingInOpenFolder =
+                dragObject.dragSource instanceof Folder && Folder.getOpen(mLauncher) != null;
         if (enableDragStartEndMultiDispatch()) {
-            if (!mLauncher.isInState(EDIT_MODE)) {
+            if (!mLauncher.isInState(EDIT_MODE) && !dragStayingInOpenFolder) {
                 mLauncher.getStateManager().goToState(
                         (enableCursorDrivenWorkflows() && options.isMouseDrag)
                                 ? DESKTOP_DRAG_MODE : SPRING_LOADED);
@@ -676,7 +682,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
 
         if (enableDragStartEndMultiDispatch()) {
-            if (!mLauncher.isInState(EDIT_MODE)) {
+            if (!mLauncher.isInState(EDIT_MODE) && !mLauncher.isInState(NORMAL)) {
                 mLauncher.getStateManager().goToState(NORMAL);
             }
         }
@@ -704,6 +710,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             mAccessibilityDragListener.onDragSessionEnd();
         }
 
+        cleanupAddToFolder();
+        cleanupFolderCreation();
+        setDragMode(DRAG_MODE_NONE);
         mDragInfo = null;
         mDragSourceInternal = null;
     }
@@ -3741,7 +3750,41 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
         View cell = getViewByItemId(d.originalDragInfo.id);
         if (d.cancelled && cell != null) {
+            float startScale = 1.14f;
+            if (d.dragView != null) {
+                float dvScale = d.dragView.getScaleX();
+                if (dvScale > 1.01f && dvScale < 1.45f) {
+                    startScale = dvScale;
+                }
+            }
             cell.setVisibility(VISIBLE);
+            if (!(cell instanceof LauncherAppWidgetHostView)) {
+                if (cell instanceof DraggableView dv) {
+                    Rect visualBounds = new Rect();
+                    dv.getSourceVisualDragBounds(visualBounds);
+                    if (!visualBounds.isEmpty()) {
+                        cell.setPivotX(visualBounds.exactCenterX());
+                        cell.setPivotY(visualBounds.exactCenterY());
+                    } else {
+                        cell.setPivotX(cell.getWidth() * 0.5f);
+                        cell.setPivotY(cell.getHeight() * 0.5f);
+                    }
+                } else {
+                    cell.setPivotX(cell.getWidth() * 0.5f);
+                    cell.setPivotY(cell.getHeight() * 0.5f);
+                }
+                cell.setScaleX(startScale);
+                cell.setScaleY(startScale);
+                androidx.dynamicanimation.animation.SpringAnimation sx = AviumMotionSpecs.createSpring(
+                        cell, DynamicAnimation.SCALE_X, 1f, 560f, 0.72f);
+                sx.setStartValue(startScale);
+                sx.addEndListener((anim, canceled, value, velocity) -> cell.resetPivot());
+                androidx.dynamicanimation.animation.SpringAnimation sy = AviumMotionSpecs.createSpring(
+                        cell, DynamicAnimation.SCALE_Y, 1f, 560f, 0.72f);
+                sy.setStartValue(startScale);
+                sx.start();
+                sy.start();
+            }
         }
         mDragInfo = null;
     }
