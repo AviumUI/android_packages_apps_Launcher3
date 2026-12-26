@@ -15,7 +15,11 @@
  */
 package com.android.launcher3.icons;
 
+import android.content.ComponentName;
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.ComponentInfo;
+import android.graphics.drawable.Drawable;
 import android.content.res.Resources;
 import android.content.res.XmlResourceParser;
 import android.text.TextUtils;
@@ -72,6 +76,37 @@ public class LauncherIconProvider extends IconProvider {
         mSystemState = mSystemState.withTheme(
                 mThemeManager.getIconState().getThemeCode(),
                 mThemeManager.getIconState().isCircle());
+        String iconPackToken = org.avium.launcher.extras.AviumIconPackBridge.getStateToken(mContext);
+        if (!TextUtils.isEmpty(iconPackToken)) {
+            mSystemState = mSystemState.withAdditionalValues(iconPackToken);
+        }
+    }
+
+    @Override
+    public Drawable getIcon(ComponentInfo info, int iconDpi) {
+        if (info != null) {
+            ComponentName cn = !TextUtils.isEmpty(info.packageName) && !TextUtils.isEmpty(info.name)
+                    ? new ComponentName(info.packageName, info.name)
+                    : null;
+            Drawable packIcon = org.avium.launcher.extras.AviumIconPackBridge.resolveIcon(
+                    mContext, cn, info.packageName, iconDpi, () -> super.getIcon(info, iconDpi));
+            if (packIcon != null) {
+                return packIcon;
+            }
+        }
+        return super.getIcon(info, iconDpi);
+    }
+
+    @Override
+    public Drawable getIcon(ApplicationInfo info, int iconDpi) {
+        if (info != null) {
+            Drawable packIcon = org.avium.launcher.extras.AviumIconPackBridge.resolveIcon(
+                    mContext, null, info.packageName, iconDpi, () -> super.getIcon(info, iconDpi));
+            if (packIcon != null) {
+                return packIcon;
+            }
+        }
+        return super.getIcon(info, iconDpi);
     }
 
     private Map<String, ThemeData> getThemedIconMap() {

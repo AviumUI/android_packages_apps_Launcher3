@@ -16,7 +16,10 @@
 
 package com.android.launcher3.graphics
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Resources
 import androidx.annotation.AnyThread
 import com.android.launcher3.LauncherPrefChangeListener
@@ -106,12 +109,59 @@ constructor(
         lifecycle.addCloseable(overlayChangeHandler.addCallback { verifyIconState() })
 
         val prefListener = LauncherPrefChangeListener {
-            if (it == PREF_ICON_SHAPE.sharedPrefKey) verifyIconState()
+            if (it == PREF_ICON_SHAPE.sharedPrefKey
+                || it == LauncherPrefs.FOLDER_SHAPE_STYLE.sharedPrefKey
+                || it == LauncherPrefs.ICON_PACK_PACKAGE.sharedPrefKey) {
+                verifyIconState()
+            }
         }
-        prefs.addListener(prefListener, PREF_ICON_SHAPE)
+        prefs.addListener(
+            prefListener,
+            PREF_ICON_SHAPE,
+            LauncherPrefs.FOLDER_SHAPE_STYLE,
+            LauncherPrefs.ICON_PACK_PACKAGE,
+        )
+        val iconPackPkgReceiver =
+            object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, intent: Intent?) {
+                    val pkg = intent?.data?.schemeSpecificPart ?: return
+                    val activePack = prefs.get(LauncherPrefs.ICON_PACK_PACKAGE)
+                    if (activePack.isEmpty() || activePack != pkg) return
+                    val action = intent.action ?: return
+                    val replacing = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
+                    if (action == Intent.ACTION_PACKAGE_REMOVED && !replacing) {
+                        org.avium.launcher.extras.AviumIconPackBridge.clearCache()
+                        prefs.put(LauncherPrefs.ICON_PACK_PACKAGE, "")
+                        mainExecutor.execute { verifyIconState() }
+                    } else if (action == Intent.ACTION_PACKAGE_REPLACED) {
+                        org.avium.launcher.extras.AviumIconPackBridge.clearCache()
+                        mainExecutor.execute { verifyIconState() }
+                    }
+                }
+            }
+        val pkgReceiverRegistered =
+            runCatching {
+                val filter =
+                    IntentFilter().apply {
+                        addAction(Intent.ACTION_PACKAGE_REMOVED)
+                        addAction(Intent.ACTION_PACKAGE_REPLACED)
+                        addDataScheme("package")
+                    }
+                context.registerReceiver(iconPackPkgReceiver, filter, Context.RECEIVER_EXPORTED)
+                true
+            }.getOrDefault(false)
+
         lifecycle.addCloseable(themePreference.forEach(mainExecutor) { verifyIconState() })
         lifecycle.addCloseable {
-            prefs.removeListener(prefListener, PREF_ICON_SHAPE)
+            if (pkgReceiverRegistered) {
+                runCatching { context.unregisterReceiver(iconPackPkgReceiver) }
+            }
+            prefs.removeListener(
+                prefListener,
+                PREF_ICON_SHAPE,
+                LauncherPrefs.FOLDER_SHAPE_STYLE,
+                LauncherPrefs.ICON_PACK_PACKAGE,
+            )
             iconState.closeController()
         }
     }
@@ -121,7 +171,9 @@ constructor(
         val oldState = iconState
         if (newState == oldState) return
         val hasThemedChanged =
-            newState.themeCode != oldState.themeCode || newState.isCircle != oldState.isCircle
+            newState.themeCode != oldState.themeCode ||
+                newState.isCircle != oldState.isCircle ||
+                newState.iconPackToken != oldState.iconPackToken
         iconState = newState
         if (hasThemedChanged) {
             // trigger listeners only for theme change, not shape change
@@ -168,7 +220,10 @@ constructor(
                 pickBestShape(iconMask)
             }
 
-        val folderRadius = shapeModel?.folderRadiusRatio ?: 1f
+        val useRoundedRectFolder =
+            prefs.get(LauncherPrefs.FOLDER_SHAPE_STYLE) == "rounded_rect"
+        val folderRadius =
+            if (useRoundedRectFolder) 0.56f else (shapeModel?.folderRadiusRatio ?: 1f)
         val folderShape =
             if (oldState != null && oldState.folderRadius == folderRadius) {
                 oldState.folderShape
@@ -186,7 +241,13 @@ constructor(
                     ShapeDelegate.GenericPathShape(path)
                 }
 
-        val themeKey = themePreference.value
+        val iconPackToken =
+            runCatching { org.avium.launcher.extras.AviumIconPackBridge.getStateToken(context) }
+                .getOrDefault("")
+        val hasActiveIconPack = iconPackToken.isNotEmpty()
+
+        // Preserve third-party icon pack artwork in full color; restore system theme on default.
+        val themeKey = if (hasActiveIconPack) null else themePreference.value
         val themeCode = themeKey?.toString() ?: "no-theme"
 
         val iconControllerFactory =
@@ -206,6 +267,7 @@ constructor(
             shapeRadius = shapeModel?.shapeRadius ?: DEFAULT_ICON_RADIUS,
             themeCode = themeCode,
             fileShape = fileShape,
+            iconPackToken = iconPackToken,
         )
     }
 
@@ -220,6 +282,7 @@ constructor(
         val folderShape: ShapeDelegate,
         val shapeRadius: Float,
         val fileShape: ShapeDelegate,
+        val iconPackToken: String = "",
     ) {
         val iconShapeInfo = IconShapeInfo.fromPath(iconShape.getPath(), DEFAULT_PATH_SIZE_INT)
     }
