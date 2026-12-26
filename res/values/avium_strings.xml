@@ -19,10 +19,10 @@
     <string name="google_folder_title" translatable="false">Google</string>
 
     <!-- Tablet overview style -->
-    <string name="pref_tablet_overview_style_title">Use tablet overview style (restart Launcher3)</string>
+    <string name="pref_tablet_overview_style_title">Tablet overview style (restarts home)</string>
     <string name="pref_tablet_overview_style_summary_on">Using tablet style for overview/recents</string>
     <string name="pref_tablet_overview_style_summary_off">Using phone style for overview/recents</string>
-    <string name="pref_tablet_overview_style_restart_toast">Restarting Launcher3 to apply the style</string>
+    <string name="pref_tablet_overview_style_restart_toast">Restarting home screen to apply style</string>
 
     <!-- Double tap to sleep -->
     <string name="pref_dt_gesture_title">Double tap to sleep</string>
@@ -93,4 +93,5 @@
     <!-- Suggestions -->
     <string name="pref_suggestions_title">Suggestions</string>
     <string name="pref_suggestions_summary">For all apps drawer &amp; home screen suggestions</string>
+    <string name="avium_default_folder_name">New folder</string>
 </resources>

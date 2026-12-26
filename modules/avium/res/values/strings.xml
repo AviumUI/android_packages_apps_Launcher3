@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="avium_home_settings_title">Home settings</string>
+    <string name="avium_home_settings_subtitle">Customize home screen grid, icon appearance, app drawer, and gestures</string>
+    <string name="avium_settings_navigate_up">Navigate up</string>
+
+    <string name="avium_settings_section_layout">Layout &amp; grid</string>
+    <string name="avium_settings_section_icons">Icons &amp; display</string>
+    <string name="avium_settings_section_search">App drawer &amp; search</string>
+    <string name="avium_settings_section_gestures">Gestures &amp; recents</string>
+    <string name="avium_settings_section_advanced">Developer</string>
+
+    <string name="avium_settings_grid_title">Home screen columns</string>
+    <string name="avium_settings_grid_summary">Rows adapt automatically to screen height (%1$d rows)</string>
+    <string name="avium_settings_preview_locked">Layout locked</string>
+    <string name="avium_settings_preview_search_hint">Search apps</string>
+
+    <string name="avium_settings_swipe_down_title">Swipe down on home screen</string>
+    <string name="avium_settings_swipe_down_summary">Choose what happens when swiping down on empty space</string>
+    <string name="avium_settings_swipe_down_notifications">Notifications</string>
+    <string name="avium_settings_swipe_down_search">Search</string>
+    <string name="avium_settings_swipe_down_none">None</string>
+
+    <string name="avium_settings_fixed_landscape_title">Fixed landscape mode</string>
+    <string name="avium_settings_fixed_landscape_summary">Always display home screen in landscape orientation</string>
+
+    <string name="avium_settings_dev_options_title">Developer options</string>
+    <string name="avium_settings_dev_options_summary">Launcher debugging and feature flags</string>
+
+    <string name="avium_settings_desktop_labels_summary">Show app names below icons on home screen</string>
+    <string name="avium_settings_drawer_labels_summary">Show app names below icons in app drawer</string>
+    <string name="avium_edit_wallpaper">Wallpaper</string>
+    <string name="avium_edit_widgets">Widgets</string>
+    <string name="avium_edit_lock">Lock</string>
+    <string name="avium_edit_locked">Locked</string>
+    <string name="avium_edit_settings">Settings</string>
+    <string name="avium_edit_layout_locked_banner">Home layout locked</string>
+    <string name="avium_edit_layout_unlocked_banner">Home layout unlocked</string>
+    <string name="avium_edit_toolbar_cd">Home screen editing toolbar</string>
+    <string name="avium_folder_size_sheet_hint">You can also drag the folder corner handle directly</string>
+    <string name="avium_settings_column_unit">%1$d cols</string>
+    <string name="avium_settings_folder_style_title">Folder style</string>
+    <string name="avium_settings_folder_style_summary">Choose background shape for 1×1 folders</string>
+    <string name="avium_settings_folder_style_circle">Circle</string>
+    <string name="avium_settings_folder_style_rounded_rect">Rounded rect</string>
+    <string name="avium_settings_drawer_blur_title">Drawer &amp; background blur</string>
+    <string name="avium_settings_drawer_blur_summary">Enable frosted glass blur for app drawer, recents, folders, and transitions</string>
+    <string name="avium_settings_icon_size_title">Icon size</string>
+    <string name="avium_settings_icon_size_summary">Adjust icon display scale on home screen and drawer</string>
+    <string name="avium_settings_icon_size_value">%1$d%%</string>
+    <string name="avium_settings_icon_size_reset">Reset</string>
+    <string name="avium_hidden_apps_title">Hidden apps</string>
+    <string name="avium_hidden_apps_empty_summary">No hidden apps</string>
+    <string name="avium_hidden_apps_count_summary">%1$d hidden</string>
+    <string name="avium_hidden_apps_gesture_tip_title">Pinch out on home screen</string>
+    <string name="avium_hidden_apps_gesture_tip_desc">Spread two fingers apart on the home screen to open your hidden apps anytime. Hidden apps stay active in the background.</string>
+    <string name="avium_hidden_apps_auth_title">Require authentication</string>
+    <string name="avium_hidden_apps_auth_summary">Verify with fingerprint or screen lock before viewing hidden apps</string>
+    <string name="avium_hidden_apps_auth_unavailable">Set a screen lock in Settings to enable protection</string>
+    <string name="avium_hidden_apps_auth_prompt_subtitle">Verify your identity to access hidden apps</string>
+    <string name="avium_hidden_apps_search_hint">Search apps (name or Pinyin)</string>
+    <string name="avium_hidden_apps_section_hidden">Hidden (%1$d)</string>
+    <string name="avium_hidden_apps_section_all">All apps</string>
+    <string name="avium_hidden_apps_no_match">No matching apps</string>
+    <string name="avium_hidden_space_title">Hidden space</string>
+    <string name="avium_hidden_space_empty_subtitle">No apps hidden yet</string>
+    <string name="avium_hidden_space_empty_desc">Hide apps from your app drawer, search, and edge letter index. You can open them here anytime.</string>
+    <string name="avium_hidden_space_manage">Manage hidden apps</string>
+    <string name="avium_hidden_space_add_cta">Choose apps to hide</string>
+    <string name="avium_icon_pack_title">Icon pack</string>
+    <string name="avium_icon_pack_default_title">System default</string>
+    <string name="avium_icon_pack_default_summary">Original app icons &amp; dynamic Monet theming</string>
+    <string name="avium_icon_pack_preview_label">Live preview</string>
+    <string name="avium_icon_pack_section_installed">Available icon packs</string>
+    <string name="avium_icon_pack_mapped_with_mask">%1$d custom icons · adaptive mask fallback</string>
+    <string name="avium_icon_pack_mapped_only">%1$d custom icons</string>
+    <string name="avium_icon_pack_empty_hint">Install any standard third-party icon pack (ADW, Nova, or GO compatible) and it will appear here automatically.</string>
+</resources>

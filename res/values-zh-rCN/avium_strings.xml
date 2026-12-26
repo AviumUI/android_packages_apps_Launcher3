@@ -15,10 +15,10 @@
  limitations under the License.
 -->
 <resources>
-    <string name="pref_tablet_overview_style_title">使用平板样式（重启 Launcher3 生效）</string>
+    <string name="pref_tablet_overview_style_title">平板样式最近任务（重启桌面生效）</string>
     <string name="pref_tablet_overview_style_summary_on">使用平板样式</string>
     <string name="pref_tablet_overview_style_summary_off">使用手机样式</string>
-    <string name="pref_tablet_overview_style_restart_toast">正在重启 Launcher3 以应用样式</string>
+    <string name="pref_tablet_overview_style_restart_toast">正在重启桌面以应用样式</string>
     <string name="pref_dt_gesture_title">双击熄屏</string>
     <string name="pref_dt_gesture_summary">双击桌面空白处关闭屏幕</string>
     <string name="pause">暂停</string>
@@ -63,4 +63,5 @@
     <string name="trust_apps_info_protected">需要经过认证才能从启动器打开受保护的应用</string>
     <string name="pref_suggestions_title">建议</string>
     <string name="pref_suggestions_summary">对于应用抽屉 &amp; 主屏幕的建议</string>
+    <string name="avium_default_folder_name">新建文件夹</string>
 </resources>

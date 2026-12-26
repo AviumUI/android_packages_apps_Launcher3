@@ -295,12 +295,76 @@ data class WorkspaceProfile(
 
             val iconDrawablePaddingOriginalPx = responsiveWorkspaceCellSpec.iconDrawablePadding
             var iconTextSizePx = responsiveWorkspaceCellSpec.iconTextSize
-            var iconSizePx = responsiveWorkspaceCellSpec.iconSize
-            val cellWidthPx = responsiveWorkspaceWidthSpec.cellSizePx
+            val userIconScale = inv.userIconScale
+            var iconSizePx = (responsiveWorkspaceCellSpec.iconSize * userIconScale).roundToInt()
+            var desiredWorkspaceHorizontalMarginPx = responsiveWorkspaceWidthSpec.startPaddingPx
+            var cellWidthPx = responsiveWorkspaceWidthSpec.cellSizePx
             var cellHeightPx = responsiveWorkspaceHeightSpec.cellSizePx
             var maxIconTextLineCount = responsiveWorkspaceCellSpec.iconTextMaxLineCount
+            var extraTopWorkspacePaddingPx = 0
+            var extraBottomWorkspacePaddingPx = 0
 
-            if (cellWidthPx < iconSizePx) {
+            if (
+                !isVerticalLayout &&
+                    !deviceProperties.isLargeScreen &&
+                    !inv.isFixedLandscape &&
+                    panelCount == 1 &&
+                    inv.numColumns >= 2 &&
+                    inv.numRows >= 2
+            ) {
+                val maxSideMarginPx = ResourceUtils.pxFromDp(16f, metrics)
+                if (desiredWorkspaceHorizontalMarginPx > maxSideMarginPx) {
+                    val availW = deviceProperties.availableWidthPx
+                    val candidateCellW =
+                        (availW -
+                            maxSideMarginPx * 2 -
+                            cellLayoutBorderSpacePx.x * (inv.numColumns - 1)) / inv.numColumns
+                    if (candidateCellW > cellWidthPx) {
+                        cellWidthPx = candidateCellW
+                        val usedGridW =
+                            cellWidthPx * inv.numColumns +
+                                cellLayoutBorderSpacePx.x * (inv.numColumns - 1)
+                        desiredWorkspaceHorizontalMarginPx = max(0, (availW - usedGridW) / 2)
+                    }
+                }
+
+                val baseLabelH =
+                    if (
+                        responsiveWorkspaceCellSpec.iconTextMaxLineCount > 0 &&
+                            responsiveWorkspaceCellSpec.iconTextSize > 0
+                    ) {
+                        getNormalizedIconDrawablePadding(
+                            responsiveWorkspaceCellSpec.iconSize,
+                            iconDrawablePaddingOriginalPx,
+                        ) +
+                            com.android.launcher3.Utilities.calculateTextHeight(
+                                responsiveWorkspaceCellSpec.iconTextSize.toFloat()
+                            ) * responsiveWorkspaceCellSpec.iconTextMaxLineCount
+                    } else {
+                        0
+                    }
+                val minComfortableCellH =
+                    responsiveWorkspaceCellSpec.iconSize +
+                        baseLabelH +
+                        ResourceUtils.pxFromDp(6f, metrics)
+
+                val origGridH =
+                    cellHeightPx * inv.numRows + cellLayoutBorderSpacePx.y * (inv.numRows - 1)
+                val targetBorderY = min(cellLayoutBorderSpacePx.y, cellLayoutBorderSpacePx.x)
+                val stepCellW = cellWidthPx + cellLayoutBorderSpacePx.x
+                val targetCellH = max(minComfortableCellH, stepCellW - targetBorderY)
+                val newGridH = targetCellH * inv.numRows + targetBorderY * (inv.numRows - 1)
+
+                if (newGridH <= origGridH) {
+                    cellHeightPx = targetCellH
+                    cellLayoutBorderSpacePx.y = targetBorderY
+                    val heightDelta = origGridH - newGridH
+                    extraTopWorkspacePaddingPx = (heightDelta * 0.42f).roundToInt()
+                    extraBottomWorkspacePaddingPx = heightDelta - extraTopWorkspacePaddingPx
+                }
+            }
+
+            if (kotlin.math.abs(userIconScale - 1f) < 0.001f && cellWidthPx < iconSizePx) {
                 // get a smaller icon size
                 iconSizePx = iconSizeSteps.getIconSmallerThan(cellWidthPx)
             }
@@ -325,12 +389,45 @@ data class WorkspaceProfile(
                     iconTextSizePx,
                     maxIconTextLineCount,
                 )
-            val cellContentHeight =
-                cellContentDimensions.resizeToFitCellHeight(cellHeightPx, iconSizeSteps)
-            iconSizePx = cellContentDimensions.iconSizePx
-            iconDrawablePaddingPx = cellContentDimensions.iconDrawablePaddingPx
-            iconTextSizePx = cellContentDimensions.iconTextSizePx
-            maxIconTextLineCount = cellContentDimensions.maxLineCount
+            val cellContentHeight: Int
+            if (kotlin.math.abs(userIconScale - 1f) < 0.001f) {
+                cellContentHeight =
+                    cellContentDimensions.resizeToFitCellHeight(cellHeightPx, iconSizeSteps)
+                iconSizePx = cellContentDimensions.iconSizePx
+                iconDrawablePaddingPx = cellContentDimensions.iconDrawablePaddingPx
+                iconTextSizePx = cellContentDimensions.iconTextSizePx
+                maxIconTextLineCount = cellContentDimensions.maxLineCount
+            } else {
+                val minSidePad = ResourceUtils.pxFromDp(4f, metrics)
+                val maxByWidth = max(1, cellWidthPx - minSidePad)
+                val labelHeight =
+                    if (maxIconTextLineCount > 0 && iconTextSizePx > 0) {
+                        iconDrawablePaddingPx +
+                            com.android.launcher3.Utilities.calculateTextHeight(
+                                iconTextSizePx.toFloat()
+                            ) * maxIconTextLineCount
+                    } else {
+                        0
+                    }
+                val maxByHeight =
+                    max(1, cellHeightPx - labelHeight - ResourceUtils.pxFromDp(2f, metrics))
+                val minIconPx = ResourceUtils.pxFromDp(28f, metrics)
+                iconSizePx =
+                    iconSizePx.coerceIn(minIconPx, max(minIconPx, min(maxByWidth, maxByHeight)))
+                if (maxIconTextLineCount > 0 && iconTextSizePx > 0) {
+                    iconDrawablePaddingPx =
+                        getNormalizedIconDrawablePadding(iconSizePx, iconDrawablePaddingOriginalPx)
+                }
+                cellContentHeight = iconSizePx +
+                    if (maxIconTextLineCount > 0 && iconTextSizePx > 0) {
+                        iconDrawablePaddingPx +
+                            com.android.launcher3.Utilities.calculateTextHeight(
+                                iconTextSizePx.toFloat()
+                            ) * maxIconTextLineCount
+                    } else {
+                        0
+                    }
+            }
 
             val cellYPaddingPx =
                 if (isVerticalLayout) {
@@ -345,9 +442,10 @@ data class WorkspaceProfile(
                 if (deviceProperties.isTwoPanels) cellLayoutBorderSpacePx.x / 2
                 else res.getDimensionPixelSize(R.dimen.cell_layout_padding)
 
-            val workspaceTopPadding = responsiveWorkspaceHeightSpec.startPaddingPx
-            val workspaceBottomPadding = responsiveWorkspaceHeightSpec.endPaddingPx
-            val desiredWorkspaceHorizontalMarginPx = responsiveWorkspaceWidthSpec.startPaddingPx
+            val workspaceTopPadding =
+                responsiveWorkspaceHeightSpec.startPaddingPx + extraTopWorkspacePaddingPx
+            val workspaceBottomPadding =
+                responsiveWorkspaceHeightSpec.endPaddingPx + extraBottomWorkspacePaddingPx
             val noInsetWorkspacePadding =
                 createWorkspacePadding(
                     isVerticalLayout = isVerticalLayout,

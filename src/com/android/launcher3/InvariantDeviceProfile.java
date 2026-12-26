@@ -25,6 +25,7 @@ import static com.android.launcher3.LauncherPrefs.SHOW_QSB_ON_HOMESCREEN;
 import static com.android.launcher3.LauncherPrefs.ALLAPPS_THEMED_ICONS;
 import static com.android.launcher3.LauncherPrefs.DRAWER_OPEN_KEYBOARD;
 import static com.android.launcher3.LauncherPrefs.SHOW_DESKTOP_LABELS;
+import static com.android.launcher3.LauncherPrefs.ICON_SIZE_SCALE;
 import static com.android.launcher3.LauncherPrefs.SHOW_DRAWER_LABELS;
 import static com.android.launcher3.LauncherPrefs.WORKSPACE_ITEMS_LABEL_HIDDEN;
 import static com.android.launcher3.Utilities.dpiFromPx;
@@ -256,7 +257,8 @@ public class InvariantDeviceProfile {
             } else if (ALLAPPS_THEMED_ICONS.getSharedPrefKey().equals(key)
                     || DRAWER_OPEN_KEYBOARD.getSharedPrefKey().equals(key)
                     || SHOW_DESKTOP_LABELS.getSharedPrefKey().equals(key)
-                    || SHOW_DRAWER_LABELS.getSharedPrefKey().equals(key)) {
+                    || SHOW_DRAWER_LABELS.getSharedPrefKey().equals(key)
+                    || ICON_SIZE_SCALE.getSharedPrefKey().equals(key)) {
                 onConfigChanged();
             }
         };
@@ -268,7 +270,8 @@ public class InvariantDeviceProfile {
                 ALLAPPS_THEMED_ICONS,
                 DRAWER_OPEN_KEYBOARD,
                 SHOW_DESKTOP_LABELS,
-                SHOW_DRAWER_LABELS);
+                SHOW_DRAWER_LABELS,
+                ICON_SIZE_SCALE);
         lifeCycle.addCloseable(() -> prefs.removeListener(prefListener,
                 FIXED_LANDSCAPE_MODE,
                 ENABLE_TWOLINE_ALLAPPS_TOGGLE,
@@ -277,7 +280,8 @@ public class InvariantDeviceProfile {
                 ALLAPPS_THEMED_ICONS,
                 DRAWER_OPEN_KEYBOARD,
                 SHOW_DESKTOP_LABELS,
-                SHOW_DRAWER_LABELS));
+                SHOW_DRAWER_LABELS,
+                ICON_SIZE_SCALE));
 
         SimpleBroadcastReceiver localeReceiver = new SimpleBroadcastReceiver(context,
                 mMainExecutor, i -> onConfigChanged());
@@ -356,7 +360,9 @@ public class InvariantDeviceProfile {
         for (int i = 1; i < iconSize.length; i++) {
             maxIconSize = Math.max(maxIconSize, iconSize[i]);
         }
-        iconBitmapSize = ResourceUtils.pxFromDp(maxIconSize, metrics);
+        float userIconScale = getUserIconScale();
+        iconBitmapSize = Math.max(1, Math.round(
+                ResourceUtils.pxFromDp(maxIconSize, metrics) * Math.max(1f, userIconScale)));
 
         fillResIconDpi = getLauncherIconDensity(iconBitmapSize);
 
@@ -437,10 +443,16 @@ public class InvariantDeviceProfile {
         });
     }
 
+    public float getUserIconScale() {
+        int raw = mPrefs != null ? mPrefs.get(ICON_SIZE_SCALE) : 100;
+        return Utilities.boundToRange(raw, 80, 120) / 100f;
+    }
+
     private Object[] toModelState() {
         return new Object[]{
                 numColumns, numRows, numSearchContainerColumns, numDatabaseHotseatIcons,
-                iconBitmapSize, fillResIconDpi, numDatabaseAllAppsColumns, dbFile, mLocale};
+                iconBitmapSize, fillResIconDpi, numDatabaseAllAppsColumns, dbFile, mLocale,
+                Math.round(getUserIconScale() * 100f)};
     }
 
     /** Updates IDP using the provided context. Notifies listeners of change. */

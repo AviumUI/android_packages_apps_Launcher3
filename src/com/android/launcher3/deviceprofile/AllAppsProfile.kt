@@ -105,7 +105,7 @@ data class AllAppsProfile(
             displayOptionSpec: DisplayOptionSpec,
             allAppsTopPadding: Int,
         ): AllAppsProfile {
-            var allAppsIconSizePx = responsiveAllAppsCellSpec.iconSize
+            var allAppsIconSizePx = kotlin.math.round(responsiveAllAppsCellSpec.iconSize * inv.userIconScale).toInt()
             var allAppsIconTextSizePx: Float = responsiveAllAppsCellSpec.iconTextSize.toFloat()
             var allAppsIconDrawablePaddingPx =
                 getNormalizedIconDrawablePadding(

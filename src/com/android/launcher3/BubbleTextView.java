@@ -258,8 +258,16 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
      * @param visible defines whether we should make the container visible or invisible.
      */
     public void setContainerTextVisibility(boolean visible) {
-        mTextAlphaMultiPropertyFactory.get(TEXT_ALPHA_INDEX_CONTAINER_VISIBILITY).setValue(
-                visible ? 1f : 0f);
+        float target = visible ? 1f : 0f;
+        MultiPropertyFactory<AnimatedFloat>.MultiProperty prop =
+                mTextAlphaMultiPropertyFactory.get(TEXT_ALPHA_INDEX_CONTAINER_VISIBILITY);
+        if (isShown() && Float.compare(prop.getValue(), target) != 0) {
+            Animator anim = prop.animateToValue(target);
+            anim.setDuration(180);
+            anim.start();
+        } else {
+            prop.setValue(target);
+        }
     }
 
     /**
@@ -485,6 +493,7 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
     public void animateDotScale(float... dotScales) {
         cancelDotScaleAnim();
         mDotScaleAnim = ObjectAnimator.ofFloat(this, DOT_SCALE_PROPERTY, dotScales);
+        mDotScaleAnim.setDuration(200);
         mDotScaleAnim.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
@@ -971,7 +980,10 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
      * @param canvas The canvas to draw to.
      */
     protected void drawDotIfNecessary(Canvas canvas) {
-        if (!mForceHideDot && (hasDot() || mDotParams.scale > 0)) {
+        if ((!mForceHideDot && hasDot()) || mDotParams.scale > 0f) {
+            if (!mForceHideDot && hasDot() && mDotScaleAnim == null && mDotParams.scale == 0f) {
+                mDotParams.scale = 1f;
+            }
             getIconBounds(mDotParams.iconBounds);
             Utilities.scaleRectAboutCenter(mDotParams.iconBounds, ICON_VISIBLE_AREA_FACTOR);
             final int scrollX = getScrollX();
@@ -1052,9 +1064,43 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         mForceHideDot = forceHideDot;
 
         if (forceHideDot) {
+            if (isShown() && (mDotParams.scale > 0f || hasDot())) {
+                float startScale = mDotParams.scale > 0f ? mDotParams.scale : 1f;
+                animateDotScale(startScale, 0f);
+            } else {
+                cancelDotScaleAnim();
+                mDotParams.scale = 0f;
+                invalidate();
+            }
+        } else if (hasDot()) {
+            if (isShown()) {
+                animateDotScale(mDotParams.scale, 1f);
+            } else {
+                cancelDotScaleAnim();
+                mDotParams.scale = 1f;
+                invalidate();
+            }
+        }
+    }
+
+    @Override
+    public void setForceHideDotImmediate(boolean forceHideDot) {
+        if (mForceHideDot == forceHideDot && (!forceHideDot || mDotParams.scale == 0f)) {
+            return;
+        }
+        mForceHideDot = forceHideDot;
+        if (forceHideDot) {
+            cancelDotScaleAnim();
+            mDotParams.scale = 0f;
             invalidate();
         } else if (hasDot()) {
-            animateDotScale(0, 1);
+            if (isShown()) {
+                animateDotScale(0f, 1f);
+            } else {
+                cancelDotScaleAnim();
+                mDotParams.scale = 1f;
+                invalidate();
+            }
         }
     }
 

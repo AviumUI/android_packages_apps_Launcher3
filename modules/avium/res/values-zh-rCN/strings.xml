@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="avium_home_settings_title">桌面设置</string>
+    <string name="avium_home_settings_subtitle">自定义主屏幕网格布局、图标外观、抽屉搜索与快捷手势</string>
+    <string name="avium_settings_navigate_up">返回</string>
+
+    <string name="avium_settings_section_layout">布局与网格</string>
+    <string name="avium_settings_section_icons">图标与显示</string>
+    <string name="avium_settings_section_search">应用抽屉与搜索</string>
+    <string name="avium_settings_section_gestures">手势与最近任务</string>
+    <string name="avium_settings_section_advanced">开发者</string>
+
+    <string name="avium_settings_grid_title">桌面图标列数</string>
+    <string name="avium_settings_grid_summary">行数按屏幕高度自动适配（当前 %1$d 行）</string>
+    <string name="avium_settings_preview_locked">布局已锁定</string>
+    <string name="avium_settings_preview_search_hint">搜索应用</string>
+
+    <string name="avium_settings_swipe_down_title">桌面下滑手势</string>
+    <string name="avium_settings_swipe_down_summary">选择在桌面空白处下滑时触发的操作</string>
+    <string name="avium_settings_swipe_down_notifications">通知中心</string>
+    <string name="avium_settings_swipe_down_search">应用搜索</string>
+    <string name="avium_settings_swipe_down_none">无操作</string>
+
+    <string name="avium_settings_fixed_landscape_title">固定横屏模式</string>
+    <string name="avium_settings_fixed_landscape_summary">主屏幕始终以横屏方向显示</string>
+
+    <string name="avium_settings_dev_options_title">开发者选项</string>
+    <string name="avium_settings_dev_options_summary">桌面调试工具与实验开关</string>
+
+    <string name="avium_settings_desktop_labels_summary">在主屏幕图标下方显示应用名称</string>
+    <string name="avium_settings_drawer_labels_summary">在应用抽屉图标下方显示应用名称</string>
+    <string name="avium_edit_wallpaper">壁纸</string>
+    <string name="avium_edit_widgets">小组件</string>
+    <string name="avium_edit_lock">锁定</string>
+    <string name="avium_edit_locked">已锁定</string>
+    <string name="avium_edit_settings">设置</string>
+    <string name="avium_edit_layout_locked_banner">桌面布局已锁定</string>
+    <string name="avium_edit_layout_unlocked_banner">桌面布局已解锁</string>
+    <string name="avium_edit_toolbar_cd">桌面编辑工具栏</string>
+    <string name="avium_folder_size_sheet_hint">也可以直接拖动文件夹右下角手柄缩放</string>
+    <string name="avium_settings_column_unit">%1$d 列</string>
+    <string name="avium_settings_folder_style_title">文件夹样式</string>
+    <string name="avium_settings_folder_style_summary">选择 1×1 小文件夹的背板形状</string>
+    <string name="avium_settings_folder_style_circle">圆形</string>
+    <string name="avium_settings_folder_style_rounded_rect">圆角矩形</string>
+    <string name="avium_settings_drawer_blur_title">抽屉与背景毛玻璃</string>
+    <string name="avium_settings_drawer_blur_summary">为应用抽屉、多任务界面、文件夹与桌面切换启用实时毛玻璃效果</string>
+    <string name="avium_settings_icon_size_title">桌面图标大小</string>
+    <string name="avium_settings_icon_size_summary">调节主屏幕与应用抽屉的图标显示比例</string>
+    <string name="avium_settings_icon_size_value">%1$d%%</string>
+    <string name="avium_settings_icon_size_reset">重置</string>
+    <string name="avium_hidden_apps_title">隐藏应用</string>
+    <string name="avium_hidden_apps_empty_summary">未隐藏应用</string>
+    <string name="avium_hidden_apps_count_summary">已隐藏 %1$d 个应用</string>
+    <string name="avium_hidden_apps_gesture_tip_title">主屏幕双指张开快捷进入</string>
+    <string name="avium_hidden_apps_gesture_tip_desc">在主屏幕空白处双指外扩即可随时打开隐藏应用空间；隐藏后仅从抽屉、搜索与侧边索引中隐身，不影响应用后台与通知。</string>
+    <string name="avium_hidden_apps_auth_title">身份验证保护</string>
+    <string name="avium_hidden_apps_auth_summary">打开隐藏应用空间或管理页前通过指纹或锁屏密码验证</string>
+    <string name="avium_hidden_apps_auth_unavailable">在系统设置中开启锁屏密码后即可启用验证保护</string>
+    <string name="avium_hidden_apps_auth_prompt_subtitle">请验证身份以访问隐藏应用</string>
+    <string name="avium_hidden_apps_search_hint">搜索应用（支持名称与拼音）</string>
+    <string name="avium_hidden_apps_section_hidden">已隐藏（%1$d）</string>
+    <string name="avium_hidden_apps_section_all">全部应用</string>
+    <string name="avium_hidden_apps_no_match">未找到匹配的应用</string>
+    <string name="avium_hidden_space_title">隐藏应用空间</string>
+    <string name="avium_hidden_space_empty_subtitle">暂未隐藏应用</string>
+    <string name="avium_hidden_space_empty_desc">已隐藏的应用将从应用抽屉、搜索与侧边字母索引中隐藏，可随时通过双指张开在此直接启动。</string>
+    <string name="avium_hidden_space_manage">管理隐藏应用</string>
+    <string name="avium_hidden_space_add_cta">选择要隐藏的应用</string>
+    <string name="avium_icon_pack_title">图标包</string>
+    <string name="avium_icon_pack_default_title">系统默认</string>
+    <string name="avium_icon_pack_default_summary">使用系统原生图标与动态取色主题</string>
+    <string name="avium_icon_pack_preview_label">实时效果预览</string>
+    <string name="avium_icon_pack_section_installed">可用图标包</string>
+    <string name="avium_icon_pack_mapped_with_mask">已适配 %1$d 个图标 · 支持未适配图标蒙版</string>
+    <string name="avium_icon_pack_mapped_only">已适配 %1$d 个图标</string>
+    <string name="avium_icon_pack_empty_hint">支持 ADW / Nova / GO 等标准第三方图标包，安装后将在此自动识别并可一键切换。</string>
+</resources>

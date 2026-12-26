@@ -120,7 +120,13 @@ data class HotseatProfileInitialValues(
                 isQsbInline = false
                 qsbShadowHeight = 0
                 qsbSpace = 0
-                minQsbMargin = 0
+                // Preserve comfortable bottom breathing space above gesture/nav bar insets when
+                // the bottom search bar is hidden so hotseat icons never sit flush on the nav bar.
+                minQsbMargin =
+                    max(
+                        res.getDimensionPixelSize(R.dimen.min_qsb_margin),
+                        (28f * res.displayMetrics.density).toInt(),
+                    )
             }
 
             val areNavButtonsInline =

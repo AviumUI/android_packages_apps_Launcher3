@@ -78,7 +78,7 @@
         launcher:name="4_by_5"
         launcher:numRows="5"
         launcher:numColumns="4"
-        launcher:numFolderRows="3"
+        launcher:numFolderRows="4"
         launcher:numFolderColumns="3"
         launcher:numHotseatIcons="4"
         launcher:numExtendedHotseatIcons="6"
@@ -160,6 +160,32 @@
             launcher:minWidthDps="255"
             launcher:minHeightDps="400"
             launcher:iconImageSize="48"
+            launcher:canBeDefault="true" />
+
+    </grid-option>
+
+
+    <grid-option
+        launcher:name="6_by_auto"
+        launcher:numRows="6"
+        launcher:numColumns="6"
+        launcher:numAllAppsColumns="5"
+        launcher:numFolderRows="4"
+        launcher:numFolderColumns="4"
+        launcher:numHotseatIcons="6"
+        launcher:numExtendedHotseatIcons="6"
+        launcher:dbFile="launcher_6_by_auto.db"
+        launcher:inlineNavButtonsEndSpacing="@dimen/taskbar_button_margin_split"
+        launcher:defaultLayoutId="@xml/default_workspace_6x5"
+        launcher:deviceCategory="phone"
+        launcher:numAllAppsRowsForCellHeightCalculation="7"
+        >
+
+        <display-option
+            launcher:name="Dense Phone"
+            launcher:minWidthDps="320"
+            launcher:minHeightDps="560"
+            launcher:iconImageSize="50"
             launcher:canBeDefault="true" />
 
     </grid-option>

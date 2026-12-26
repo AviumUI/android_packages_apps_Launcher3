@@ -34,6 +34,8 @@ import com.android.launcher3.DeviceProfile
 import com.android.launcher3.Flags
 import com.android.launcher3.Flags.enableSystemDrag
 import com.android.launcher3.Launcher
+import com.android.launcher3.LauncherPrefChangeListener
+import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.automation.AutomationRepository
 import com.android.launcher3.backuprestore.LauncherRestoreEventLogger
 import com.android.launcher3.display.DisplayController
@@ -109,6 +111,7 @@ import dagger.multibindings.ElementsIntoSet
 import dagger.multibindings.IntoSet
 import java.util.function.Consumer
 import javax.inject.Named
+import org.avium.motion.blur.AviumBlurPolicy
 import javax.inject.Provider
 
 private object Modules {}
@@ -246,13 +249,29 @@ object StaticObjectModule {
     @JvmStatic
     @LauncherAppSingleton
     @Named(WindowBlurStateConstants.WINDOW_BLUR_STATE)
-    fun provideWindowBlurState(lifecycle: DaggerSingletonTracker): ListenableRef<Boolean> {
+    fun provideWindowBlurState(
+        @ApplicationContext context: Context,
+        lifecycle: DaggerSingletonTracker,
+    ): ListenableRef<Boolean> {
         val blurListeners = CrossWindowBlurListeners.getInstance()
-        val value = MutableListenableRef(blurListeners.isCrossWindowBlurEnabled)
+        val prefs = LauncherPrefs.get(context)
+        fun computeBlurEnabled(): Boolean =
+            blurListeners.isCrossWindowBlurEnabled &&
+                prefs.get(LauncherPrefs.DRAWER_BLUR_ENABLED) &&
+                AviumBlurPolicy.isLauncherBlurPropertyEnabled(true)
 
-        val callback = Consumer<Boolean> { value.dispatchValue(it) }
+        val value = MutableListenableRef(computeBlurEnabled())
+
+        val callback = Consumer<Boolean> { value.dispatchValue(computeBlurEnabled()) }
         blurListeners.addListener(IMMEDIATE_EXECUTOR, callback)
-        lifecycle.addCloseable { blurListeners.removeListener(callback) }
+
+        val prefListener = LauncherPrefChangeListener { value.dispatchValue(computeBlurEnabled()) }
+        prefs.addListener(prefListener, LauncherPrefs.DRAWER_BLUR_ENABLED)
+
+        lifecycle.addCloseable {
+            blurListeners.removeListener(callback)
+            prefs.removeListener(prefListener, LauncherPrefs.DRAWER_BLUR_ENABLED)
+        }
         return value.asListenable()
     }
 

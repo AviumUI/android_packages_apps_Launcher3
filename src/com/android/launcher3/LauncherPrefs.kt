@@ -365,6 +365,19 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val WORKSPACE_LOCK = backedUpItem("pref_workspace_lock", false)
         @JvmField val TABLET_OVERVIEW_STYLE = backedUpItem("pref_tablet_overview_style", false)
         @JvmField val DOUBLE_TAP_SLEEP = backedUpItem("pref_sleep_gesture", false)
+        @JvmField val SWIPE_DOWN_ACTION = backedUpItem("pref_swipe_down_action", "notifications")
+        const val KEY_FOLDER_SHAPE_STYLE: String = "pref_folder_shape_style"
+        @JvmField val FOLDER_SHAPE_STYLE = backedUpItem(KEY_FOLDER_SHAPE_STYLE, "circle")
+        const val KEY_DRAWER_BLUR_ENABLED: String = "pref_drawer_blur_enabled"
+        @JvmField val DRAWER_BLUR_ENABLED = backedUpItem(KEY_DRAWER_BLUR_ENABLED, true)
+        const val KEY_ICON_SIZE_SCALE: String = "pref_icon_size_scale"
+        @JvmField val ICON_SIZE_SCALE = backedUpItem(KEY_ICON_SIZE_SCALE, 100)
+        const val KEY_HIDDEN_APPS: String = "pref_hidden_apps"
+        @JvmField val HIDDEN_APPS = backedUpItem(KEY_HIDDEN_APPS, emptySet<String>())
+        const val KEY_HIDDEN_APPS_AUTH_ENABLED: String = "pref_hidden_apps_auth_enabled"
+        @JvmField val HIDDEN_APPS_AUTH_ENABLED = backedUpItem(KEY_HIDDEN_APPS_AUTH_ENABLED, true)
+        const val KEY_ICON_PACK_PACKAGE: String = "pref_icon_pack_package"
+        @JvmField val ICON_PACK_PACKAGE = backedUpItem(KEY_ICON_PACK_PACKAGE, "")
 
         @JvmField
         val FIXED_LANDSCAPE_MODE = backedUpItem(SettingsActivity.FIXED_LANDSCAPE_MODE, false)

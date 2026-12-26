@@ -163,18 +163,34 @@ data class DeviceProfile(
 
     /** Gets the scale of the workspace for the spring-loaded edit state. */
     fun getWorkspaceSpringLoadScale(context: Context): Float {
+        val compactDropHeaderPx =
+            if (!deviceProperties.isTwoPanels && !isVerticalBarLayout) {
+                (deviceProperties.insets.top + dropTargetProfile.barSizePx + Utilities.dpToPx(22f))
+                    .toFloat()
+            } else {
+                cellLayoutSpringLoadShrunkTop
+            }
         var scale =
-            ((getCellLayoutSpringLoadShrunkBottom(context) - cellLayoutSpringLoadShrunkTop) /
+            ((getCellLayoutSpringLoadShrunkBottom(context) - compactDropHeaderPx) /
                 cellLayoutHeight)
         scale = min(scale, 1.0f)
 
-        // Reduce scale if next pages would not be visible after scaling the workspace.
+        // Keep adjacent pages gently peeking along screen edges (~20dp per side -> ~0.885f scale)
+        // instead of shrinking the desktop aggressively down to ~0.73f.
         val workspaceWidth = deviceProperties.availableWidthPx
         val scaledWorkspaceWidth = workspaceWidth * scale
-        val maxAvailableWidth =
-            (workspaceWidth - (2 * workspaceProfile.workspaceSpringLoadedMinNextPageVisiblePx))
-        if (scaledWorkspaceWidth > maxAvailableWidth) {
+        val nextPagePeekPx =
+            if (!deviceProperties.isTwoPanels && !isVerticalBarLayout) {
+                min(workspaceProfile.workspaceSpringLoadedMinNextPageVisiblePx, Utilities.dpToPx(20f))
+            } else {
+                workspaceProfile.workspaceSpringLoadedMinNextPageVisiblePx
+            }
+        val maxAvailableWidth = (workspaceWidth - (2 * nextPagePeekPx))
+        if (scaledWorkspaceWidth > maxAvailableWidth && scaledWorkspaceWidth > 0f) {
             scale *= maxAvailableWidth / scaledWorkspaceWidth
+        }
+        if (!deviceProperties.isTwoPanels && !isVerticalBarLayout) {
+            scale = scale.coerceIn(0.86f, 0.90f)
         }
         return scale
     }

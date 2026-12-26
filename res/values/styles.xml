@@ -83,7 +83,7 @@
         <item name="workspaceSurfaceColor">@color/workspace_surface_color</item>
         <item name="dropTargetHoverTextColor">@color/drop_target_hover_text_color_light</item>
         <item name="dropTargetHoverButtonColor">@color/drop_target_hover_button_color_light</item>
-        <item name="overviewScrimColorFallback">@color/customColorSurfaceEffect0Fallback</item>
+        <item name="overviewScrimColorFallback">@color/blur_shade_panel_fallback</item>
         <item name="overviewScrimColorBlur">@color/overview_scrim_blur</item>
         <item name="overviewEmptyRecentsBackgroundColorBlur">@color/overview_empty_recents_background_color</item>
         <item name="desktopTaskBackgroundColorFallback">@color/customColorSurfaceEffect0</item>

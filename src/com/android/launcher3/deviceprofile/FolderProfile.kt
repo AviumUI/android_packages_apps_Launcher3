@@ -64,14 +64,35 @@ data class FolderProfile(
         ): FolderProfile {
             val folderLabelTextScale = res.getFloat(R.dimen.folder_label_text_scale)
             val minLabelTextSize: Int = pxFromSp(MIN_FOLDER_TEXT_SIZE_SP, metrics, 1f)
-            var folderChildIconSizePx = responsiveWorkspaceCellSpec.iconSize
+            val density = metrics.density
+            val numCols = max(1, inv.numFolderColumns[typeIndex])
+            val numRows = max(1, inv.numFolderRows[typeIndex])
+
+            // Generous expanded folder width (~20dp horizontal screen margins on phones,
+            // capped at 420dp on tablets/landscape so large screens stay well-proportioned).
+            val outerSideMarginPx = Math.round(20f * density)
+            val maxCardWidthPx = Math.round(420f * density)
+            val desiredCardWidthPx =
+                kotlin.math.min(maxCardWidthPx, max(1, metrics.widthPixels - outerSideMarginPx * 2))
+            val contentPadLR = max(responsiveFolderWidthSpec.startPaddingPx, Math.round(22f * density))
+            val contentPadTop = max(responsiveFolderHeightSpec.startPaddingPx, Math.round(20f * density))
+            val footerH = max(responsiveFolderHeightSpec.endPaddingPx, Math.round(24f * density))
+            val gutterX = responsiveFolderWidthSpec.gutterPx
+            val gutterY = max(responsiveFolderHeightSpec.gutterPx, Math.round(8f * density))
+
+            val widenedCellWidthPx =
+                (desiredCardWidthPx - contentPadLR * 2 - max(0, numCols - 1) * gutterX) / numCols
+            val folderCellWidthPx = max(responsiveFolderWidthSpec.cellSizePx, widenedCellWidthPx)
+
+            val userIconScale = inv.userIconScale
+            var folderChildIconSizePx =
+                Math.round(responsiveWorkspaceCellSpec.iconSize * userIconScale)
             var folderChildTextSizePx = responsiveWorkspaceCellSpec.iconTextSize
-            val folderCellWidthPx = responsiveFolderWidthSpec.cellSizePx
-            // Reduce icon width if it's wider than the expected folder cell width
-            if (folderCellWidthPx < folderChildIconSizePx) {
-                folderChildIconSizePx = iconSizeSteps.getIconSmallerThan(folderCellWidthPx)
+            val maxIconInCellW = max(1, folderCellWidthPx - Math.round(6f * density))
+            if (folderChildIconSizePx > maxIconInCellW) {
+                folderChildIconSizePx = maxIconInCellW
             }
-            // Recalculating padding and cell height
+
             var folderChildDrawablePaddingPx = responsiveWorkspaceCellSpec.iconDrawablePadding
             val cellContentDimensions =
                 CellContentDimensions(
@@ -80,30 +101,37 @@ data class FolderProfile(
                     folderChildTextSizePx,
                     responsiveWorkspaceCellSpec.iconTextMaxLineCount,
                 )
-            val folderCellHeightPx = responsiveFolderHeightSpec.cellSizePx
+            val minComfortableCellH =
+                cellContentDimensions.getCellContentHeight() + Math.round(14f * density)
+            val folderCellHeightPx =
+                max(responsiveFolderHeightSpec.cellSizePx, minComfortableCellH)
             cellContentDimensions.resizeToFitCellHeight(folderCellHeightPx, iconSizeSteps)
-            folderChildIconSizePx = cellContentDimensions.iconSizePx
+            if (kotlin.math.abs(userIconScale - 1f) < 0.001f) {
+                folderChildIconSizePx = cellContentDimensions.iconSizePx
+            }
             folderChildDrawablePaddingPx = cellContentDimensions.iconDrawablePaddingPx
             folderChildTextSizePx = cellContentDimensions.iconTextSizePx
             val folderIconSizePx =
                 Math.round(workspaceProfile.iconSizePx * IconNormalizer.ICON_VISIBLE_AREA_FACTOR)
             return FolderProfile(
                 labelTextSizePx =
-                    max(minLabelTextSize, (folderChildTextSizePx * folderLabelTextScale).toInt()),
+                    max(
+                        minLabelTextSize,
+                        (responsiveWorkspaceCellSpec.iconTextSize * folderLabelTextScale).toInt(),
+                    ),
                 childIconSizePx = folderChildIconSizePx,
                 childTextSizePx = folderChildTextSizePx,
                 maxChildTextLineCount = cellContentDimensions.maxLineCount,
                 childDrawablePaddingPx = folderChildDrawablePaddingPx,
-                cellLayoutBorderSpacePx =
-                    Point(responsiveFolderWidthSpec.gutterPx, responsiveFolderHeightSpec.gutterPx),
-                contentPaddingLeftRight = responsiveFolderWidthSpec.startPaddingPx,
-                contentPaddingTop = responsiveFolderHeightSpec.startPaddingPx,
-                footerHeightPx = responsiveFolderHeightSpec.endPaddingPx,
+                cellLayoutBorderSpacePx = Point(gutterX, gutterY),
+                contentPaddingLeftRight = contentPadLR,
+                contentPaddingTop = contentPadTop,
+                footerHeightPx = footerH,
                 cellWidthPx = folderCellWidthPx,
                 cellHeightPx = folderCellHeightPx,
                 labelTextScale = folderLabelTextScale,
-                numRows = inv.numFolderRows[typeIndex],
-                numColumns = inv.numFolderColumns[typeIndex],
+                numRows = numRows,
+                numColumns = numCols,
                 folderIconSizePx = folderIconSizePx,
                 folderIconOffsetYPx = (workspaceProfile.iconSizePx - folderIconSizePx) / 2,
             )

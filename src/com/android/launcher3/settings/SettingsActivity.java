@@ -34,7 +34,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.LauncherApps;
+import android.content.res.Configuration;
 import android.content.res.Resources;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -51,6 +53,7 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.fragment.app.DialogFragment;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
@@ -80,6 +83,9 @@ import com.android.launcher3.util.SafeCloseable;
 import com.android.launcher3.util.SettingsCache;
 import com.android.settingslib.widget.SettingsBasePreferenceFragment;
 import com.android.settingslib.widget.SettingsThemeHelper;
+
+import kotlin.Unit;
+import org.avium.launcher.settings.AviumSettingsHost;
 
 /**
  * Settings activity for Launcher.
@@ -113,10 +119,45 @@ public class SettingsActivity extends FragmentActivity
     public static final String HOME_SEARCH_BAR_SETTINGS = "home_search_bar_settings";
     public static final String KEY_SEARCH_PROVIDER = "pref_search_provider";
     public static final String KEY_CUSTOMIZE_SEARCH = "pref_customize_search_bar";
+    public static final String EXTRA_INITIAL_DESTINATION = "avium_initial_destination";
+    public static final String EXTRA_AUTH_BYPASS = "avium_auth_bypass";
+    public static final String DESTINATION_HIDDEN_APPS = "hidden_apps";
+    public static final String DESTINATION_ICON_PACKS = "icon_packs";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        Intent launchIntent = getIntent();
+        Bundle launchArgs = launchIntent != null ? launchIntent.getBundleExtra(EXTRA_FRAGMENT_ARGS) : null;
+        boolean hasSubScreenRoot =
+                (launchIntent != null && !TextUtils.isEmpty(launchIntent.getStringExtra(EXTRA_FRAGMENT_ROOT_KEY)))
+                        || (launchArgs != null && !TextUtils.isEmpty(launchArgs.getString(ARG_PREFERENCE_ROOT)));
+        if (!hasSubScreenRoot) {
+            WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+            getWindow().setStatusBarColor(Color.TRANSPARENT);
+            getWindow().setNavigationBarColor(Color.TRANSPARENT);
+            boolean isNight = (getResources().getConfiguration().uiMode
+                    & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+            WindowInsetsControllerCompat insetsController =
+                    WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+            if (insetsController != null) {
+                insetsController.setAppearanceLightStatusBars(!isNight);
+                insetsController.setAppearanceLightNavigationBars(!isNight);
+            }
+            String highlightKey = launchIntent != null
+                    ? launchIntent.getStringExtra(EXTRA_FRAGMENT_HIGHLIGHT_KEY)
+                    : null;
+            String initialDestination = launchIntent != null
+                    ? launchIntent.getStringExtra(EXTRA_INITIAL_DESTINATION)
+                    : null;
+            boolean authBypass = launchIntent != null
+                    && launchIntent.getBooleanExtra(EXTRA_AUTH_BYPASS, false);
+            setContentView(AviumSettingsHost.createComposeView(
+                    this, highlightKey, initialDestination, authBypass, () -> Unit.INSTANCE));
+            return;
+        }
+
         setContentView(R.layout.settings_activity);
 
         setActionBar(findViewById(R.id.action_bar));

@@ -35,6 +35,7 @@ import com.android.launcher3.testing.shared.ResourceUtils.INVALID_RESOURCE_HANDL
 import com.android.launcher3.util.XmlElement
 import com.android.launcher3.util.XmlElement.Companion.getRootElement
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 class GridOption private constructor(ta: TypedArray, displayInfo: LauncherDisplayInfo) {
 
@@ -364,24 +365,70 @@ class GridOption private constructor(ta: TypedArray, displayInfo: LauncherDispla
             }
         }
 
+        private fun computeAutoRowsForPhoneHeight(
+            displayInfo: LauncherDisplayInfo,
+            numColumns: Int,
+            fallbackRows: Int,
+        ): Int {
+            if (numColumns < 2) return fallbackRows
+            val dm = displayInfo.context.resources.displayMetrics
+            val density = dm.density.coerceAtLeast(1f)
+            val minSize = findMinWidthAndHeightPxForDevice(displayInfo)
+            val maxLongPx =
+                displayInfo.allDisplays.maxOfOrNull { maxOf(it.size.x, it.size.y) }
+                    ?: maxOf(minSize.x, minSize.y)
+            val portraitWidthDp = minOf(minSize.x, minSize.y) / density
+            val portraitHeightDp = maxOf(maxLongPx, maxOf(minSize.x, minSize.y)) / density
+            if (portraitWidthDp < 200f || portraitHeightDp < 360f) return fallbackRows
+
+            // Reserve status bar + hotseat dock + page indicator vertical overhead,
+            // deriving row count from a 1:1 square cell pitch so N x N folders stay square.
+            val usableWidthDp = (portraitWidthDp - 32f).coerceAtLeast(220f)
+            val usableHeightDp = (portraitHeightDp - 220f).coerceAtLeast(300f)
+            val squareCellStepDp = usableWidthDp / numColumns
+            val targetRowStepDp = squareCellStepDp.coerceIn(78f, 132f)
+            return (usableHeightDp / targetRowStepDp).roundToInt().coerceIn(4, 8)
+        }
+
         private fun TypedArray.getDefinedGridSizeSpecOrDefault(
             displayInfo: LauncherDisplayInfo
         ): GridSize {
-            return getGridSize(
-                gridSizeSpecsId =
-                    getResourceId(
-                        R.styleable.GridDisplayOption_gridSizeSpecsId,
-                        INVALID_RESOURCE_HANDLE,
-                    ),
-                displayInfo = displayInfo,
-            )
-                ?: GridSize(
-                    numRows = getInt(R.styleable.GridDisplayOption_numRows, 0),
-                    numColumns = getInt(R.styleable.GridDisplayOption_numColumns, 0),
-                    dbFile = getString(R.styleable.GridDisplayOption_dbFile),
-                    defaultLayoutId =
-                        getResourceId(R.styleable.GridDisplayOption_defaultLayoutId, 0),
+            val defined =
+                getGridSize(
+                    gridSizeSpecsId =
+                        getResourceId(
+                            R.styleable.GridDisplayOption_gridSizeSpecsId,
+                            INVALID_RESOURCE_HANDLE,
+                        ),
+                    displayInfo = displayInfo,
                 )
+            if (defined != null) return defined
+
+            val xmlRows = getInt(R.styleable.GridDisplayOption_numRows, 0)
+            val xmlCols = getInt(R.styleable.GridDisplayOption_numColumns, 0)
+            val deviceCategory =
+                getInt(R.styleable.GridDisplayOption_deviceCategory, DEVICE_CATEGORY_ANY)
+            val isFixedLandscape =
+                getBoolean(R.styleable.GridDisplayOption_isFixedLandscape, false)
+            val isPhoneGrid =
+                (deviceCategory and DEVICE_CATEGORY_PHONE) == DEVICE_CATEGORY_PHONE &&
+                    !isFixedLandscape &&
+                    displayInfo.deviceType == InvariantDeviceProfile.TYPE_PHONE
+
+            val resolvedRows =
+                if (isPhoneGrid && xmlCols >= 2) {
+                    computeAutoRowsForPhoneHeight(displayInfo, xmlCols, xmlRows)
+                } else {
+                    xmlRows
+                }
+
+            return GridSize(
+                numRows = resolvedRows,
+                numColumns = xmlCols,
+                dbFile = getString(R.styleable.GridDisplayOption_dbFile),
+                defaultLayoutId =
+                    getResourceId(R.styleable.GridDisplayOption_defaultLayoutId, 0),
+            )
         }
 
         /**
