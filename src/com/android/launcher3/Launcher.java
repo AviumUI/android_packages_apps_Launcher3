@@ -2080,6 +2080,7 @@ public class Launcher extends StatefulActivity<LauncherState>
             // The widget preview db can result in holding onto over
             // 3MB of memory for caching which isn't necessary.
             SQLiteDatabase.releaseMemory();
+            org.avium.launcher.extras.AviumIconPackBridge.clearCache();
 
             // This clears all widget bitmaps from the widget tray
             // TODO(hyunyoungs)

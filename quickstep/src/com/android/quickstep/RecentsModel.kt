@@ -15,8 +15,11 @@
  */
 package com.android.quickstep
 
+import android.app.ActivityManager
 import android.app.ActivityManager.RunningTaskInfo
+import android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
 import android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+import android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
 import android.content.Context
 import android.content.Intent
 import android.os.UserHandle
@@ -209,8 +212,15 @@ constructor(
     }
 
     fun onTrimMemory(level: Int) {
-        if (level == TRIM_MEMORY_RUNNING_CRITICAL) {
-            // Clear everything once we reach a low-mem situation
+        val trimForLowRamUiHidden =
+            level >= TRIM_MEMORY_UI_HIDDEN &&
+                context.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true
+        if (
+            level == TRIM_MEMORY_RUNNING_CRITICAL ||
+                level >= TRIM_MEMORY_BACKGROUND ||
+                trimForLowRamUiHidden
+        ) {
+            // Clear cached thumbnails and icons on background trim (Android 14+) or low-RAM UI hide
             thumbnailCache.clear()
             iconCache.clearCache()
         }
