@@ -131,7 +131,10 @@ import com.android.launcher3.Hotseat;
 import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherSettings.Favorites;
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.LauncherState;
+import org.avium.launcher.gesture.AviumSwipeDownSearchController;
+import org.avium.launcher.settings.AviumSwipeDownAction;
 import com.android.launcher3.QuickstepAccessibilityDelegate;
 import com.android.launcher3.QuickstepTransitionManager;
 import com.android.launcher3.R;
@@ -815,6 +818,9 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         if (mEdgeSwipeController != null) {
             list.add(mEdgeSwipeController);
         }
+        if (mHiddenAppsPinchController != null) {
+            list.add(mHiddenAppsPinchController);
+        }
         list.add(getDragController());
         BiConsumer<AnimatorSet, Long> splitAnimator = (animatorSet, duration) ->
                 animatorSet.play(mSplitSelectStateController.getSplitAnimationController()
@@ -856,8 +862,14 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                 // Disable StatusBarTouchController when Recents is shown.
                 return false;
             }
+            AviumSwipeDownAction swipeAction = AviumSwipeDownAction.fromPrefValue(
+                    LauncherPrefs.get(this).get(LauncherPrefs.SWIPE_DOWN_ACTION));
+            if (swipeAction != AviumSwipeDownAction.NOTIFICATIONS) {
+                return false;
+            }
             return this.isInState(LauncherState.NORMAL);
         }));
+        list.add(new AviumSwipeDownSearchController(this));
         list.add(new TaskViewLaunchTouchController<>(this,
                 animController -> getStateManager().setCurrentUserControlledAnimation(
                         animController)));
@@ -1429,10 +1441,9 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
 
     @Override
     public void animateFolderBlur(boolean show) {
-        if (mFolderWorkspaceAnimator == null) {
-            mFolderWorkspaceAnimator = new WorkspaceAnimator(this);
+        if (mDepthController != null) {
+            mDepthController.setFolderOverlayBlurActive(show);
         }
-        mFolderWorkspaceAnimator.animateBlur(show, null);
     }
 
     @AnyThread

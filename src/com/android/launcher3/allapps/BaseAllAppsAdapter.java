@@ -49,6 +49,8 @@ import com.android.launcher3.testing.shared.TestProtocol;
 import com.android.launcher3.touch.CustomActionsListener;
 import com.android.launcher3.views.ActivityContext;
 
+import org.avium.launcher.search.AviumPinyinSearchMatcher;
+
 /**
  * Adapter for all the apps.
  */
@@ -112,6 +114,8 @@ public abstract class BaseAllAppsAdapter
         public AppInfo itemInfo = null;
         // Private App Decorator
         public SectionDecorationInfo decorationInfo = null;
+        // Flattened [start0, end0, ...] highlight ranges for search results
+        @Nullable public int[] aviumHighlightRanges = null;
         public AdapterItem(int viewType) {
             this.viewType = viewType;
         }
@@ -285,6 +289,18 @@ public abstract class BaseAllAppsAdapter
                 BubbleTextView icon = (BubbleTextView) holder.itemView;
                 icon.reset();
                 icon.applyFromApplicationInfo(adapterItem.itemInfo);
+                if (adapterItem.aviumHighlightRanges != null
+                        && adapterItem.aviumHighlightRanges.length >= 2
+                        && adapterItem.itemInfo != null) {
+                    int highlightColor = icon.getContext().getColor(R.color.materialColorPrimary);
+                    CharSequence highlighted = AviumPinyinSearchMatcher.buildHighlightedLabel(
+                            adapterItem.itemInfo.title,
+                            adapterItem.aviumHighlightRanges,
+                            highlightColor);
+                    if (highlighted != null) {
+                        icon.applyLabel(highlighted);
+                    }
+                }
                 icon.setOnFocusChangeListener(mIconFocusListener);
                 icon.configureMinimalPopup(
                         holder.getItemViewType() == VIEW_TYPE_PRIVATE_SPACE_APP_ICON);

@@ -366,6 +366,7 @@ public class Launcher extends StatefulActivity<LauncherState>
 
     private org.avium.launcher.AppIndexController mAppIndexController;
     protected org.avium.launcher.EdgeSwipeController mEdgeSwipeController;
+    protected org.avium.launcher.extras.AviumHiddenAppsPinchController mHiddenAppsPinchController;
 
     // We only want to get the SharedPreferences once since it does an FS stat each time we get
     // it from the context.
@@ -536,6 +537,7 @@ public class Launcher extends StatefulActivity<LauncherState>
         mEdgeSwipeController = new org.avium.launcher.EdgeSwipeController(this);
         mEdgeSwipeController.setAppIndexController(mAppIndexController);
         mEdgeSwipeController.setupSystemGestureExclusion();
+        mHiddenAppsPinchController = new org.avium.launcher.extras.AviumHiddenAppsPinchController(this);
         if (mAppsView != null) {
             mAppsView.getAppsStore().addUpdateListener(() -> {
                 if (mAppIndexController != null) {
@@ -1669,6 +1671,9 @@ public class Launcher extends StatefulActivity<LauncherState>
 
     @Override
     public void onDestroy() {
+        if (mAppIndexController != null) {
+            mAppIndexController.destroy();
+        }
         super.onDestroy();
         ACTIVITY_TRACKER.onContextDestroyed(this);
 
@@ -1884,6 +1889,7 @@ public class Launcher extends StatefulActivity<LauncherState>
     public FolderIcon addFolder(CellLayout layout, int container, final int screenId, int cellX,
             int cellY) {
         final FolderInfo folderInfo = new FolderInfo();
+        folderInfo.title = org.avium.launcher.folder.AviumFolderNameHelper.getDefaultFolderName(this);
 
         // Update the model
         getModelWriter().addItemToDatabase(folderInfo, container, screenId, cellX, cellY);
@@ -2322,9 +2328,11 @@ public class Launcher extends StatefulActivity<LauncherState>
                 op -> mapOverCellLayouts(containerArray, op);
 
         // Order: Preferred item by itself or in folder, then by matching package/user
-        return visibleContainer.getFirstMatch(
+        View match = visibleContainer.getFirstMatch(
                 preferredItem, forFolderMatch(preferredItem),
                 packageAndUserAndApp, forFolderMatch(packageAndUserAndApp));
+        return org.avium.launcher.folder.AviumLargeFolderManager.resolveClosingTarget(
+                this, match, svi, packageName, user);
     }
 
     private ValueAnimator createNewAppBounceAnimation(View v, int i) {
@@ -2507,6 +2515,10 @@ public class Launcher extends StatefulActivity<LauncherState>
      * Shows the default options popup
      */
     public void showDefaultOptions(float x, float y) {
+        if (getDeviceProfile().getDeviceProperties().isPhone()
+                && org.avium.launcher.edit.AviumWorkspaceEditHost.show(this)) {
+            return;
+        }
         Rect pos = new Rect();
         pos.offsetTo((int) x, (int) y);
         pos.inset(-20, -20);
@@ -2534,6 +2546,9 @@ public class Launcher extends StatefulActivity<LauncherState>
         ArrayList<TouchController> list = new ArrayList<>();
         if (mEdgeSwipeController != null) {
             list.add(mEdgeSwipeController);
+        }
+        if (mHiddenAppsPinchController != null) {
+            list.add(mHiddenAppsPinchController);
         }
         list.add(getDragController());
         list.add(new AllAppsSwipeController(this));

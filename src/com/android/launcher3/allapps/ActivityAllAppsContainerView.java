@@ -350,6 +350,18 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         }
     }
 
+    private final com.android.launcher3.LauncherPrefChangeListener mHiddenAppsPrefListener =
+            this::onAviumHiddenAppsChanged;
+
+    private void onAviumHiddenAppsChanged(String key) {
+        if (mAH == null) return;
+        for (AdapterHolder holder : mAH) {
+            if (holder != null && holder.mAppsList != null) {
+                holder.mAppsList.onAppsUpdated();
+            }
+        }
+    }
+
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
@@ -361,12 +373,16 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
             mSearchUiDelegate.onInitializeSearchBar();
         }
         mActivityContext.addOnDeviceProfileChangeListener(this);
+        com.android.launcher3.LauncherPrefs.get(getContext())
+                .addListener(mHiddenAppsPrefListener, com.android.launcher3.LauncherPrefs.HIDDEN_APPS);
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         mActivityContext.removeOnDeviceProfileChangeListener(this);
+        com.android.launcher3.LauncherPrefs.get(getContext())
+                .removeListener(mHiddenAppsPrefListener, com.android.launcher3.LauncherPrefs.HIDDEN_APPS);
     }
 
     public SearchUiManager getSearchUiManager() {
@@ -911,8 +927,18 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
     }
 
     int getBackgroundColor() {
-        return BlurBackgroundHelper.Companion.getBlurPanelColor(mActivityContext.asContext(),
-                isBackgroundBlurEnabled());
+        Context context = mActivityContext.asContext();
+        if (!isBackgroundBlurEnabled()) {
+            return BlurBackgroundHelper.Companion.getBlurPanelColor(context, false);
+        }
+        // Subtle luminous frosted-glass veil that lets the 34dp window blur breathe like
+        // Control Center instead of stacking a heavy opaque card over launcher_scrim_color.
+        if (Utilities.isDarkTheme(context)) {
+            return ColorUtils.setAlphaComponent(
+                    context.getColor(R.color.materialColorSurfaceContainerLow), 0x24);
+        }
+        return ColorUtils.setAlphaComponent(
+                context.getColor(R.color.materialColorSurfaceContainerLowest), 0x7A);
     }
 
     boolean isBackgroundBlurEnabled() {
@@ -1307,6 +1333,24 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         mNavBarScrimHeight = computeNavBarScrimHeight(insets);
         applyAdapterSideAndBottomPaddings(mActivityContext.getDeviceProfile());
         return super.dispatchApplyWindowInsets(insets);
+    }
+
+    private final android.graphics.Path mSearchCapsulePunchOutPath = new android.graphics.Path();
+
+    @Override
+    protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+        if (child != mSearchContainer
+                && canvas.isHardwareAccelerated()
+                && mSearchContainer instanceof com.android.launcher3.allapps.search.AppsSearchContainerLayout searchCapsule
+                && searchCapsule.getParent() == this
+                && searchCapsule.getActiveFrostedClipPath(mSearchCapsulePunchOutPath)) {
+            int save = canvas.save();
+            canvas.clipOutPath(mSearchCapsulePunchOutPath);
+            boolean handled = super.drawChild(canvas, child, drawingTime);
+            canvas.restoreToCount(save);
+            return handled;
+        }
+        return super.drawChild(canvas, child, drawingTime);
     }
 
     @Override

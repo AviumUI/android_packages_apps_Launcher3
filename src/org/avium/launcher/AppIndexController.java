@@ -23,8 +23,10 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
 import com.android.launcher3.Launcher;
+import com.android.launcher3.LauncherState;
 import com.android.launcher3.lineage.trust.db.TrustDatabaseHelper;
 import com.android.launcher3.model.data.AppInfo;
+import com.android.launcher3.statemanager.StateManager.StateListener;
 
 import org.avium.launcher.anim.OverlayAnimator;
 import org.avium.launcher.anim.WorkspaceAnimator;
@@ -63,8 +65,28 @@ public class AppIndexController {
         mOverlayAnimator = new OverlayAnimator();
     }
 
+    private final com.android.launcher3.LauncherPrefChangeListener mHiddenAppsListener =
+            key -> onAppsChanged();
+
     public void init() {
         loadApps();
+        com.android.launcher3.LauncherPrefs.get(mLauncher)
+                .addListener(mHiddenAppsListener, com.android.launcher3.LauncherPrefs.HIDDEN_APPS);
+        mLauncher.getStateManager().addStateListener(new StateListener<LauncherState>() {
+            @Override
+            public void onStateTransitionStart(LauncherState toState) {
+                if (toState != LauncherState.NORMAL) {
+                    cancelImmediate();
+                }
+            }
+
+            @Override
+            public void onStateTransitionComplete(LauncherState finalState) {
+                if (finalState != LauncherState.NORMAL) {
+                    cancelImmediate();
+                }
+            }
+        });
     }
 
     public void onAppsChanged() {
@@ -93,13 +115,20 @@ public class AppIndexController {
 
     private void loadApps() {
         if (mLauncher.getAppsView() == null) return;
-        AppInfo[] apps = mLauncher.getAppsView().getAppsStore().getApps();
-        if (apps == null) {
+        AppInfo[] rawApps = mLauncher.getAppsView().getAppsStore().getApps();
+        if (rawApps == null) {
             mAppsMap = new TreeMap<>();
             mLetters = Collections.emptyList();
             return;
         }
-        AppCategorizer.CategorizedApps result = mCategorizer.categorize(apps);
+        java.util.ArrayList<AppInfo> visibleApps = new java.util.ArrayList<>(rawApps.length);
+        for (AppInfo app : rawApps) {
+            if (!org.avium.launcher.extras.AviumHiddenAppsStore.isHidden(mLauncher, app)) {
+                visibleApps.add(app);
+            }
+        }
+        AppCategorizer.CategorizedApps result =
+                mCategorizer.categorize(visibleApps.toArray(new AppInfo[0]));
         mAppsMap = result.appsMap;
         mLetters = result.letters;
     }
@@ -139,11 +168,41 @@ public class AppIndexController {
 
     private void createOverlay() {
         mOverlay = new AppIndexOverlay(mLauncher);
+        mOverlay.setOnWindowHiddenListener(this::cancelImmediate);
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT);
         mOverlay.setLayoutParams(params);
         mLauncher.getDragLayer().addView(mOverlay);
+    }
+
+    public boolean isShowing() {
+        return mIsShowing;
+    }
+
+    public void destroy() {
+        com.android.launcher3.LauncherPrefs.get(mLauncher)
+                .removeListener(mHiddenAppsListener, com.android.launcher3.LauncherPrefs.HIDDEN_APPS);
+    }
+
+    public void cancelImmediate() {
+        boolean wasVisible =
+                mIsShowing || (mOverlay != null && mOverlay.getVisibility() == View.VISIBLE);
+        mIsShowing = false;
+        mSelectedAppIndex = -1;
+        mSelectedApp = null;
+        mOverlayAnimator.cancel();
+        if (mOverlay != null) {
+            mOverlay.clearAppSelection();
+            mOverlay.setVisibility(View.GONE);
+            mOverlay.setAlpha(0f);
+            mOverlay.setTranslationX(0f);
+            mOverlay.setScaleX(1f);
+            mOverlay.setScaleY(1f);
+        }
+        if (wasVisible) {
+            mWorkspaceAnimator.cancel();
+        }
     }
 
     public void onTouchMove(float x, float y) {
