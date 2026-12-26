@@ -17,69 +17,97 @@ package org.avium.launcher.anim;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
-import android.animation.ValueAnimator;
+import android.animation.ObjectAnimator;
 import android.view.View;
+import android.view.animation.PathInterpolator;
+
+import androidx.dynamicanimation.animation.DynamicAnimation;
+import androidx.dynamicanimation.animation.SpringAnimation;
+
+import org.avium.launcher.theme.AviumMotionSpecs;
 
 public class OverlayAnimator {
 
-    private static final int FADE_ANIM_DURATION = 180;
+    private static final int EFFECTS_DURATION_MS = 180;
+    private static final PathInterpolator EFFECTS_INTERPOLATOR =
+            new PathInterpolator(0.2f, 0f, 0f, 1f);
 
-    private ValueAnimator mAnimator;
+    private ObjectAnimator mAlphaAnim;
+    private SpringAnimation mTranslationXAnim;
+    private SpringAnimation mScaleXAnim;
+    private SpringAnimation mScaleYAnim;
 
     public void animate(View overlay, boolean show, boolean isLeftEdge, Runnable onHideEnd) {
-        if (mAnimator != null && mAnimator.isRunning()) {
-            mAnimator.cancel();
+        cancel();
+
+        float slidePx = 28f * overlay.getResources().getDisplayMetrics().density;
+        float hiddenOffset = isLeftEdge ? -slidePx : slidePx;
+
+        if (show) {
+            overlay.setVisibility(View.VISIBLE);
+            overlay.setAlpha(0f);
+            overlay.setTranslationX(hiddenOffset);
+            overlay.setScaleX(0.94f);
+            overlay.setScaleY(0.94f);
         }
 
-        float startAlpha = overlay.getAlpha();
         float targetAlpha = show ? 1f : 0f;
-        float startTranslationX = show ? (isLeftEdge ? -60f : 60f) : 0f;
-        float targetTranslationX = show ? 0f : (isLeftEdge ? -60f : 60f);
+        float targetTx = show ? 0f : hiddenOffset;
+        float targetScale = show ? 1f : 0.94f;
 
-        overlay.setAlpha(startAlpha);
-        overlay.setTranslationX(startTranslationX);
-
-        ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
-        mAnimator = animator;
-        final boolean[] cancelled = {false};
-        animator.setDuration(FADE_ANIM_DURATION);
-        animator.setInterpolator(new android.view.animation.DecelerateInterpolator());
-        animator.addUpdateListener(anim -> {
-            float fraction = anim.getAnimatedFraction();
-            float alpha = startAlpha + (targetAlpha - startAlpha) * fraction;
-            float translationX = startTranslationX + (targetTranslationX - startTranslationX) * fraction;
-            overlay.setAlpha(alpha);
-            overlay.setTranslationX(translationX);
-        });
-
-        animator.addListener(new AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationCancel(Animator animation) {
-                cancelled[0] = true;
-            }
-
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                if (mAnimator == animator) {
-                    mAnimator = null;
+        mAlphaAnim = ObjectAnimator.ofFloat(overlay, View.ALPHA, overlay.getAlpha(), targetAlpha);
+        mAlphaAnim.setDuration(EFFECTS_DURATION_MS);
+        mAlphaAnim.setInterpolator(EFFECTS_INTERPOLATOR);
+        if (!show) {
+            mAlphaAnim.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    overlay.setVisibility(View.GONE);
+                    overlay.setTranslationX(0f);
+                    overlay.setScaleX(1f);
+                    overlay.setScaleY(1f);
+                    if (onHideEnd != null) {
+                        onHideEnd.run();
+                    }
                 }
-                if (cancelled[0] || show) {
-                    return;
-                }
-                overlay.setVisibility(View.GONE);
-                overlay.setTranslationX(0f);
-                if (onHideEnd != null) {
-                    onHideEnd.run();
-                }
-            }
-        });
+            });
+        }
+        mAlphaAnim.start();
 
-        animator.start();
+        float stiffness = show
+                ? AviumMotionSpecs.DEFAULT_SPATIAL_STIFFNESS
+                : AviumMotionSpecs.FAST_SPATIAL_STIFFNESS;
+        float damping = show
+                ? AviumMotionSpecs.DEFAULT_SPATIAL_DAMPING
+                : AviumMotionSpecs.FAST_SPATIAL_DAMPING;
+
+        mTranslationXAnim = AviumMotionSpecs.createSpring(
+                overlay, DynamicAnimation.TRANSLATION_X, targetTx, stiffness, damping);
+        mScaleXAnim = AviumMotionSpecs.createSpring(
+                overlay, DynamicAnimation.SCALE_X, targetScale, stiffness, damping);
+        mScaleYAnim = AviumMotionSpecs.createSpring(
+                overlay, DynamicAnimation.SCALE_Y, targetScale, stiffness, damping);
+        mTranslationXAnim.start();
+        mScaleXAnim.start();
+        mScaleYAnim.start();
     }
 
     public void cancel() {
-        if (mAnimator != null && mAnimator.isRunning()) {
-            mAnimator.cancel();
+        if (mAlphaAnim != null) {
+            mAlphaAnim.cancel();
+            mAlphaAnim = null;
+        }
+        if (mTranslationXAnim != null) {
+            mTranslationXAnim.cancel();
+            mTranslationXAnim = null;
+        }
+        if (mScaleXAnim != null) {
+            mScaleXAnim.cancel();
+            mScaleXAnim = null;
+        }
+        if (mScaleYAnim != null) {
+            mScaleYAnim.cancel();
+            mScaleYAnim = null;
         }
     }
 }

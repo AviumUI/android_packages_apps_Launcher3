@@ -44,6 +44,8 @@ public class ScrimView extends View implements Insettable {
     private SystemUiController mSystemUiController;
     private ScrimDrawingController mDrawingController;
     private int mBackgroundColor;
+    private boolean mAviumBlurScrimActive;
+    private int mAviumBlurScrimColor;
     private boolean mIsVisible = true;
     private boolean mLastDispatchedOpaqueness;
     private float mHeaderScale = 1f;
@@ -71,13 +73,46 @@ public class ScrimView extends View implements Insettable {
     @Override
     public void setBackgroundColor(int color) {
         mBackgroundColor = color;
+        if (mAviumBlurScrimActive) {
+            return;
+        }
         updateSysUiColors();
         dispatchVisibilityListenersIfNeeded();
         super.setBackgroundColor(color);
     }
 
+    /**
+     * Drives the background scrim alpha in 120Hz lockstep with the async blur chase spring
+     * (matching AviumShade's SCRIM_IN / SCRIM_OUT curve).
+     */
+    public void setAviumAsyncBlurScrim(int baseColor, float alphaFactor) {
+        float normalized =
+                alphaFactor <= 0.015f ? 0f : Math.min(1f, (alphaFactor - 0.015f) / 0.985f);
+        int alpha = Math.round(Color.alpha(baseColor) * normalized);
+        int resolved = ColorUtils.setAlphaComponent(baseColor, alpha);
+        if (!mAviumBlurScrimActive || mAviumBlurScrimColor != resolved) {
+            mAviumBlurScrimActive = true;
+            mAviumBlurScrimColor = resolved;
+            super.setBackgroundColor(resolved);
+            updateSysUiColors();
+            dispatchVisibilityListenersIfNeeded();
+        }
+    }
+
+    /** Restores standard state-driven scrim color after async blur settles or exits All Apps. */
+    public void clearAviumAsyncBlurScrim() {
+        if (!mAviumBlurScrimActive) {
+            return;
+        }
+        mAviumBlurScrimActive = false;
+        mAviumBlurScrimColor = Color.TRANSPARENT;
+        super.setBackgroundColor(mBackgroundColor);
+        updateSysUiColors();
+        dispatchVisibilityListenersIfNeeded();
+    }
+
     public int getBackgroundColor() {
-        return mBackgroundColor;
+        return mAviumBlurScrimActive ? mAviumBlurScrimColor : mBackgroundColor;
     }
 
     @Override
@@ -88,7 +123,8 @@ public class ScrimView extends View implements Insettable {
     }
 
     public boolean isFullyOpaque() {
-        return mIsVisible && getAlpha() == 1 && Color.alpha(mBackgroundColor) == 255;
+        int activeColor = mAviumBlurScrimActive ? mAviumBlurScrimColor : mBackgroundColor;
+        return mIsVisible && getAlpha() == 1 && Color.alpha(activeColor) == 255;
     }
 
     @Override
@@ -115,12 +151,15 @@ public class ScrimView extends View implements Insettable {
     }
 
     private void updateSysUiColors() {
-        // Use a light system UI (dark icons) if all apps is behind at least half of the
-        // status bar.
+        // Use a light system UI (dark icons) if an opaque scrim or a sufficiently settled
+        // frosted blur veil (e.g. Light-mode Overview) sits behind the status bar.
         final float threshold = STATUS_BAR_COLOR_FORCE_UPDATE_THRESHOLD;
+        int activeColor = mAviumBlurScrimActive ? mAviumBlurScrimColor : mBackgroundColor;
+        float activeAlpha = Color.alpha(activeColor) / 255f;
         boolean forceChange = getVisibility() == VISIBLE
                 && getAlpha() > threshold
-                && (Color.alpha(mBackgroundColor) / 255f) > threshold;
+                && (activeAlpha > threshold
+                        || (mAviumBlurScrimActive && activeAlpha >= 0.35f));
         if (forceChange) {
             getSystemUiController().updateUiState(UI_STATE_SCRIM_VIEW, !isScrimDark());
         } else {

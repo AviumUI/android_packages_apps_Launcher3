@@ -1267,7 +1267,23 @@ public abstract class AbsSwipeUpHandler<
         applyScrollAndTransform();
 
         updateLauncherTransitionProgress();
+        updateAviumOverviewGestureBlur();
         updateAviumFreeformGestureHint();
+    }
+
+    private void updateAviumOverviewGestureBlur() {
+        if (mWasLauncherAlreadyVisible || mContainer == null
+                || !isGestureOngoing() || mGestureState.getEndTarget() != null) {
+            return;
+        }
+        DepthController<?, ?> depthController = mContainerInterface.getDepthController();
+        if (depthController == null) {
+            return;
+        }
+        // Match AviumShade Control Center drag ramp: smooth [0..0.55] progress into the 120Hz
+        // BLUR_IN / SCRIM_IN chase spring so blur and Monet scrim bloom together under the finger.
+        float frac = Utilities.boundToRange(getCurrentShiftValue() / 0.55f, 0f, 1f);
+        depthController.setGestureOverviewBlurFraction(frac);
     }
 
     private boolean isAviumGestureEnabled() {
@@ -3616,11 +3632,16 @@ public abstract class AbsSwipeUpHandler<
     protected void onCalculateEndTarget() {
         final GestureEndTarget endTarget = mGestureState.getEndTarget();
 
+        DepthController<?, ?> depthController = mContainerInterface.getDepthController();
         switch (endTarget) {
             case HOME:
                 // Early detach the nav bar if endTarget is determined as HOME
                 if (mRecentsAnimationController != null) {
                     mRecentsAnimationController.detachNavigationBarFromApp(true);
+                }
+                if (depthController != null) {
+                    depthController.clearGestureOverviewBlurFraction();
+                    depthController.commitAsyncBlurTargetDepth(0f);
                 }
                 hideDimLayer(/*immediate*/ true);
                 break;
@@ -3631,10 +3652,22 @@ public abstract class AbsSwipeUpHandler<
                         mRecentsAnimationController.detachNavigationBarFromApp(true);
                     }
                 }
+                if (depthController != null && !mWasLauncherAlreadyVisible) {
+                    depthController.setGestureOverviewBlurFraction(1f);
+                }
                 hideDimLayer(/*immediate*/ false);
                 break;
             case NEW_TASK:
+                if (depthController != null) {
+                    depthController.setGestureOverviewBlurFraction(0f);
+                }
                 hideDimLayer(/*immediate*/ true);
+                break;
+            case LAST_TASK:
+            case REJECT_HOME:
+                if (depthController != null) {
+                    depthController.setGestureOverviewBlurFraction(0f);
+                }
                 break;
         }
     }
@@ -4959,6 +4992,10 @@ public abstract class AbsSwipeUpHandler<
     }
 
     private void reset() {
+        DepthController<?, ?> depthController = mContainerInterface.getDepthController();
+        if (depthController != null) {
+            depthController.clearGestureOverviewBlurFraction();
+        }
         mStateCallback.setStateOnUiThread(STATE_HANDLER_INVALIDATED);
         if (mContainer != null) {
             mContainer.removeEventCallback(EVENT_DESTROYED, mLauncherOnDestroyCallback);
@@ -4971,6 +5008,10 @@ public abstract class AbsSwipeUpHandler<
      */
     private void cancelCurrentAnimation() {
         ActiveGestureProtoLogProxy.logAbsSwipeUpHandlerCancelCurrentAnimation();
+        DepthController<?, ?> depthController = mContainerInterface.getDepthController();
+        if (depthController != null) {
+            depthController.clearGestureOverviewBlurFraction();
+        }
         mAnimationCanceled = true;
         mAviumGestureEnded = true;
         dismissAviumFreeformOverlay(/* immediate= */ true);

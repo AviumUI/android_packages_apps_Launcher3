@@ -30,7 +30,8 @@ import com.android.launcher3.R;
 import com.android.launcher3.display.DisplayController;
 import com.android.launcher3.statehandlers.DepthController;
 import com.android.launcher3.uioverrides.QuickstepLauncher;
-import com.android.launcher3.util.Themes;
+import com.android.launcher3.util.BlurBackgroundHelper;
+import com.android.launcher3.util.WindowBlurState;
 import com.android.launcher3.views.ActivityContext;
 import com.android.quickstep.fallback.RecentsStateUtilsKt;
 import com.android.quickstep.util.LayoutUtils;
@@ -169,7 +170,8 @@ public class OverviewState extends LauncherState {
 
     @Override
     public int getWorkspaceScrimColor(Launcher launcher) {
-        return Themes.getAttrColor(launcher, R.attr.overviewScrimColor);
+        boolean blurEnabled = WindowBlurState.getInstance(launcher).getValue();
+        return BlurBackgroundHelper.getFullBleedBlurScrimColor(launcher, blurEnabled);
     }
 
     @Override

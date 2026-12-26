@@ -19,6 +19,7 @@ package com.android.launcher3.util
 import android.content.Context
 import android.content.res.Resources
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.view.View
@@ -92,6 +93,21 @@ open class BlurBackgroundHelper @Inject constructor() {
             val layerFg = context.getColor(R.color.blur_shade_panel_fg)
             val layerBg = context.getColor(R.color.blur_shade_panel_bg)
             return ColorUtils.compositeColors(layerFg, layerBg)
+        }
+
+        /**
+         * Matches AviumShade's full-bleed Control Center frosted scrim formula so Overview /
+         * Recents shares the exact same dark/light Monet veil over the 34dp window blur.
+         */
+        @JvmStatic
+        fun getFullBleedBlurScrimColor(context: Context, isBlurEnabled: Boolean): Int {
+            val base = getBlurPanelColor(context, isBlurEnabled)
+            if (!isBlurEnabled) {
+                return base
+            }
+            val baseAlpha = Color.alpha(base) / 255f
+            val targetAlpha = (baseAlpha * 0.78f).coerceIn(0.42f, 0.78f)
+            return ColorUtils.setAlphaComponent(base, Math.round(targetAlpha * 255f))
         }
     }
 }

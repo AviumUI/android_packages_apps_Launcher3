@@ -381,10 +381,19 @@ public abstract class BaseContainerInterface<STATE_TYPE extends BaseState<STATE_
                 // Synchronized decelerate scrim + depth animation
                 DepthController<?, ?> depthController = getDepthController();
                 if (depthController != null) {
+                    float targetDepth = state.getDepth(container);
+                    depthController.commitAsyncBlurTargetForState(state);
                     animators.add(ObjectAnimator.ofFloat(
                             depthController.getStateDepth(),
                             MULTI_PROPERTY_VALUE,
-                            state.getDepth(container)));
+                            targetDepth));
+                    animatorSet.addListener(new android.animation.AnimatorListenerAdapter() {
+                        @Override
+                        public void onAnimationEnd(Animator animation) {
+                            depthController.clearGestureOverviewBlurFraction();
+                            depthController.clearAsyncBlurTargetOverride();
+                        }
+                    });
                 }
 
                 animatorSet.setInterpolator(DECELERATE);

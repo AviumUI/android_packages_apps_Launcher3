@@ -168,6 +168,12 @@ public final class LauncherActivityInterface extends
             }
         };
 
+        if (!activityVisible) {
+            LauncherDepthController depthController = container.getDepthController();
+            if (depthController != null) {
+                depthController.setGestureOverviewBlurFraction(0f);
+            }
+        }
         QuickstepLauncher launcher = factory.initBackgroundStateUI();
         // Since all apps is not visible, we can safely reset the scroll position.
         // This ensures then the next swipe up to all-apps starts from scroll 0.

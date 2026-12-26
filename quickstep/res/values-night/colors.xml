@@ -25,5 +25,5 @@
     <!-- Turn on work apps button -->
     <color name="work_turn_on_stroke">@color/materialColorPrimary</color>
 
-    <color name="launcher_scrim_color">#A3000000</color>
+    <color name="launcher_scrim_color">#5C000000</color>
 </resources>

@@ -20,12 +20,16 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.graphics.Typeface;
 import android.view.View;
+import android.view.WindowInsets;
 import android.widget.FrameLayout;
 
+import com.android.launcher3.R;
 import com.android.launcher3.model.data.AppInfo;
 
 import java.util.ArrayList;
@@ -34,26 +38,30 @@ import java.util.List;
 public class AppGridView extends View {
 
     private static final int APPS_PER_ROW = 4;
-    private static final float ITEM_HEIGHT_DP = 58f;
+    private static final float ITEM_HEIGHT_DP = 72f;
+    private static final float CARD_PAD_X_DP = 10f;
+    private static final float CARD_PAD_Y_DP = 12f;
     private static final float ICON_CORNER_RADIUS_DP = 12f;
     private static final float TOUCH_HORIZONTAL_PADDING_DP = 8f;
-    private static final float TOUCH_VERTICAL_PADDING_DP = 14f;
-    private static final float TOUCH_Y_OFFSET_DP = 10f;
+    private static final float TOUCH_VERTICAL_PADDING_DP = 12f;
 
     private List<AppInfo> mApps = new ArrayList<>();
     private int mSelectedIndex = -1;
     private Paint mTextPaint;
-    private Paint mIconBackgroundPaint;
+    private Paint mCardPaint;
+    private float mDensity;
     private float mItemWidth;
     private float mItemHeight;
+    private float mCardPadX;
+    private float mCardPadY;
     private int mAppsPerRow;
     private float mScrollY = 0f;
     private float mMaxScrollY = 0f;
     private float mTotalContentHeight = 0f;
+    private float mVisibleCardHeight = 0f;
     private float mAnchorY = -1f;
     private float mTouchHorizontalPadding;
     private float mTouchVerticalPadding;
-    private float mTouchYOffset;
     private boolean mIsLeftEdge = true;
 
     public AppGridView(Context context) {
@@ -62,21 +70,22 @@ public class AppGridView extends View {
     }
 
     private void init(Context context) {
-        float density = context.getResources().getDisplayMetrics().density;
+        mDensity = context.getResources().getDisplayMetrics().density;
         mAppsPerRow = APPS_PER_ROW;
-        mItemHeight = ITEM_HEIGHT_DP * density;
-        mTouchHorizontalPadding = TOUCH_HORIZONTAL_PADDING_DP * density;
-        mTouchVerticalPadding = TOUCH_VERTICAL_PADDING_DP * density;
-        mTouchYOffset = TOUCH_Y_OFFSET_DP * density;
+        mItemHeight = ITEM_HEIGHT_DP * mDensity;
+        mCardPadX = CARD_PAD_X_DP * mDensity;
+        mCardPadY = CARD_PAD_Y_DP * mDensity;
+        mTouchHorizontalPadding = TOUCH_HORIZONTAL_PADDING_DP * mDensity;
+        mTouchVerticalPadding = TOUCH_VERTICAL_PADDING_DP * mDensity;
 
         mTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        mTextPaint.setColor(Color.WHITE);
-        mTextPaint.setTextSize(11 * density);
+        mTextPaint.setTypeface(
+                Typeface.create(Typeface.create("google-sans-flex", Typeface.NORMAL), 500, false));
+        mTextPaint.setTextSize(11f * mDensity);
         mTextPaint.setTextAlign(Paint.Align.CENTER);
-        mTextPaint.setShadowLayer(1 * density, 0, 0, Color.BLACK);
 
-        mIconBackgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        mIconBackgroundPaint.setColor(Color.WHITE);
+        mCardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        mCardPaint.setStyle(Paint.Style.FILL);
     }
 
     public void setApps(List<AppInfo> apps) {
@@ -84,61 +93,63 @@ public class AppGridView extends View {
         mSelectedIndex = -1;
         mScrollY = 0f;
         updateContentHeight();
+        updatePosition();
+        invalidate();
+    }
+
+    public void setSelectedIndex(int index) {
+        mSelectedIndex = index;
+        invalidate();
+    }
+
+    public void clearSelection() {
+        mSelectedIndex = -1;
+        invalidate();
+    }
+
+    public void scrollBy(float dy) {
+        if (mMaxScrollY <= 0f) return;
+        mScrollY = Math.max(0f, Math.min(mScrollY + dy, mMaxScrollY));
+        invalidate();
+    }
+
+    public void updateScrollForY(float y) {
+        if (mMaxScrollY <= 0f || getHeight() <= 0) return;
+        float progress = Math.max(0f, Math.min(1f, y / getHeight()));
+        mScrollY = progress * mMaxScrollY;
         invalidate();
     }
 
     private void updateContentHeight() {
-        if (mApps.isEmpty()) {
-            mTotalContentHeight = 0f;
-            mMaxScrollY = 0f;
-            return;
-        }
-        int rowCount = (mApps.size() + mAppsPerRow - 1) / mAppsPerRow;
-        mTotalContentHeight = rowCount * mItemHeight;
-        mMaxScrollY = Math.max(0f, mTotalContentHeight - getHeight());
-    }
-
-    public void setSelectedIndex(int index) {
-        if (index != mSelectedIndex) {
-            mSelectedIndex = index;
-            if (index >= 0) {
-                scrollToIndex(index);
-            }
-            invalidate();
-        }
-    }
-
-    private void scrollToIndex(int index) {
-        if (mMaxScrollY <= 0) return;
-        int row = index / mAppsPerRow;
-        float itemTop = row * mItemHeight;
-        float itemBottom = itemTop + mItemHeight;
+        int rows = (mApps.size() + mAppsPerRow - 1) / mAppsPerRow;
+        mTotalContentHeight = rows > 0 ? (rows * mItemHeight + mCardPadY * 2f) : 0f;
         float viewHeight = getHeight();
-        if (itemTop < mScrollY) {
-            mScrollY = itemTop;
-        } else if (itemBottom > mScrollY + viewHeight) {
-            mScrollY = itemBottom - viewHeight;
-        }
+        mVisibleCardHeight = viewHeight > 0 ? Math.min(mTotalContentHeight, viewHeight) : mTotalContentHeight;
+        mMaxScrollY = viewHeight > 0 ? Math.max(0f, mTotalContentHeight - viewHeight) : 0f;
         mScrollY = Math.max(0f, Math.min(mScrollY, mMaxScrollY));
     }
 
     public int getIndexAt(float x, float y) {
         if (mApps.isEmpty()) return -1;
-        if (x < 0 || x >= getWidth() || y < 0 || y >= getHeight() || mItemWidth <= 0) return -1;
-
+        if (x < 0 || x >= getWidth() || y < 0 || y >= mVisibleCardHeight || mItemWidth <= 0) {
+            return -1;
+        }
         float width = getWidth();
         int hitIndex = -1;
         float minDistance = Float.MAX_VALUE;
         for (int i = 0; i < mApps.size(); i++) {
             int row = i / mAppsPerRow;
             int col = i % mAppsPerRow;
-            float left = mIsLeftEdge ? col * mItemWidth : width - (col + 1) * mItemWidth;
-            float top = row * mItemHeight - mScrollY;
-            float hitTop = top + mTouchYOffset - mTouchVerticalPadding;
-            float hitBottom = top + mItemHeight + mTouchYOffset + mTouchVerticalPadding;
-            if (x >= left - mTouchHorizontalPadding && x < left + mItemWidth + mTouchHorizontalPadding
+            float left = mIsLeftEdge
+                    ? (mCardPadX + col * mItemWidth)
+                    : (width - mCardPadX - (col + 1) * mItemWidth);
+            float top = mCardPadY + row * mItemHeight - mScrollY;
+            float hitTop = top - mTouchVerticalPadding;
+            float hitBottom = top + mItemHeight + mTouchVerticalPadding;
+            if (x >= left - mTouchHorizontalPadding
+                    && x < left + mItemWidth + mTouchHorizontalPadding
                     && y >= hitTop && y < hitBottom) {
-                float centerY = top + mItemHeight / 2f + mTouchYOffset;
+                float centerY = top + mItemHeight / 2f;
                 float distance = Math.abs(y - centerY);
                 if (distance < minDistance) {
                     minDistance = distance;
@@ -161,15 +172,26 @@ public class AppGridView extends View {
 
     private void updatePosition() {
         if (mAnchorY < 0) return;
-        int height = getHeight();
-        int parentHeight = ((View) getParent()).getHeight();
-        if (height == 0 || parentHeight == 0) return;
+        View parent = (View) getParent();
+        if (parent == null) return;
+        int parentHeight = parent.getHeight();
+        int effectiveHeight = Math.round(mVisibleCardHeight > 0 ? mVisibleCardHeight : getHeight());
+        if (effectiveHeight <= 0 || parentHeight <= 0) return;
 
-        int newTop = (int) (mAnchorY - mItemHeight / 2f);
-        newTop = Math.max(20, Math.min(newTop, parentHeight - height - 20));
+        int safeTop = Math.round(24f * mDensity);
+        int safeBottom = Math.round(24f * mDensity);
+        WindowInsets rootInsets = getRootWindowInsets();
+        if (rootInsets != null) {
+            Insets sysBars = rootInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars());
+            safeTop = Math.max(safeTop, sysBars.top + Math.round(16f * mDensity));
+            safeBottom = Math.max(safeBottom, sysBars.bottom + Math.round(16f * mDensity));
+        }
+
+        int newTop = Math.round(mAnchorY - effectiveHeight / 2f);
+        newTop = Math.max(safeTop, Math.min(newTop, Math.max(safeTop, parentHeight - effectiveHeight - safeBottom)));
 
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) getLayoutParams();
-        if (params.topMargin != newTop) {
+        if (params != null && params.topMargin != newTop) {
             params.topMargin = newTop;
             setLayoutParams(params);
         }
@@ -178,62 +200,95 @@ public class AppGridView extends View {
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
+        updateContentHeight();
         updatePosition();
     }
 
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        mItemWidth = w / (float) mAppsPerRow;
+        mItemWidth = Math.max(1f, (w - mCardPadX * 2f) / mAppsPerRow);
         updateContentHeight();
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        if (mApps.isEmpty()) return;
+        if (mApps.isEmpty() || mVisibleCardHeight <= 0f) return;
 
         float width = getWidth();
-        float height = getHeight();
-        float density = getResources().getDisplayMetrics().density;
-        float iconSize = 44 * density;
-        float padding = 4 * density;
-        float liftOffset = 8 * density;
-        float cornerRadius = ICON_CORNER_RADIUS_DP * density;
+        float cardHeight = mVisibleCardHeight;
+        Context ctx = getContext();
+        int surfaceHigh = ctx.getColor(R.color.materialColorSurfaceContainerHigh);
+        int outlineVariant = ctx.getColor(R.color.materialColorOutlineVariant);
+        boolean blurActive = AviumCapsuleBlurHelper.isWindowBlurEnabled(ctx);
+        int cardAlpha = blurActive ? 145 : 242;
+        int cardBg = Color.argb(cardAlpha, Color.red(surfaceHigh), Color.green(surfaceHigh), Color.blue(surfaceHigh));
+        int cardBorder = Color.argb(115, Color.red(outlineVariant), Color.green(outlineVariant), Color.blue(outlineVariant));
+        int selectedTileBg = ctx.getColor(R.color.materialColorPrimaryContainer);
+        int normalLabelColor = ctx.getColor(R.color.materialColorOnSurface);
+        int selectedLabelColor = ctx.getColor(R.color.materialColorOnPrimaryContainer);
+
+        float cardRadius = 28f * mDensity;
+        RectF cardRect = new RectF(0f, 0f, width, cardHeight);
+        mCardPaint.setStyle(Paint.Style.FILL);
+        mCardPaint.setColor(cardBg);
+        canvas.drawRoundRect(cardRect, cardRadius, cardRadius, mCardPaint);
+
+        mCardPaint.setStyle(Paint.Style.STROKE);
+        mCardPaint.setStrokeWidth(1f * mDensity);
+        mCardPaint.setColor(cardBorder);
+        cardRect.inset(0.5f * mDensity, 0.5f * mDensity);
+        canvas.drawRoundRect(cardRect, cardRadius, cardRadius, mCardPaint);
+        mCardPaint.setStyle(Paint.Style.FILL);
+
+        int save = canvas.save();
+        canvas.clipRect(0f, 0f, width, cardHeight);
+
+        float iconSize = 44f * mDensity;
+        float liftOffset = 5f * mDensity;
+        float cornerRadius = ICON_CORNER_RADIUS_DP * mDensity;
 
         for (int i = 0; i < mApps.size(); i++) {
             int row = i / mAppsPerRow;
             int col = i % mAppsPerRow;
 
-            float left;
-            if (mIsLeftEdge) {
-                left = col * mItemWidth;
-            } else {
-                left = width - (col + 1) * mItemWidth;
-            }
-            float top = row * mItemHeight - mScrollY;
-            float centerX = left + mItemWidth / 2;
-            float centerY = top + mItemHeight / 2;
+            float left = mIsLeftEdge
+                    ? (mCardPadX + col * mItemWidth)
+                    : (width - mCardPadX - (col + 1) * mItemWidth);
+            float top = mCardPadY + row * mItemHeight - mScrollY;
+            float centerX = left + mItemWidth / 2f;
 
-            if (top + mItemHeight < -liftOffset || top > height + liftOffset) {
+            if (top + mItemHeight < -liftOffset || top > cardHeight + liftOffset) {
                 continue;
             }
 
             boolean isSelected = (i == mSelectedIndex);
-            float offsetY = isSelected ? -liftOffset : 0;
+            float offsetY = isSelected ? -liftOffset : 0f;
+
+            if (isSelected) {
+                float tilePad = 3f * mDensity;
+                RectF selRect = new RectF(
+                        left + tilePad,
+                        top + tilePad + offsetY,
+                        left + mItemWidth - tilePad,
+                        top + mItemHeight - tilePad + offsetY);
+                mCardPaint.setColor(selectedTileBg);
+                canvas.drawRoundRect(selRect, 16f * mDensity, 16f * mDensity, mCardPaint);
+            }
 
             AppInfo app = mApps.get(i);
             Bitmap icon = app.bitmap != null ? app.bitmap.icon : null;
+            float iconTop = top + 6f * mDensity + offsetY;
             if (icon != null) {
-                float iconLeft = centerX - iconSize / 2;
-                float iconTop = centerY - iconSize / 2 - 6 * density + offsetY;
+                float iconLeft = centerX - iconSize / 2f;
                 RectF iconRect = new RectF(iconLeft, iconTop, iconLeft + iconSize, iconTop + iconSize);
-
                 BitmapShader shader = new BitmapShader(icon, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
                 Paint roundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
                 roundPaint.setShader(shader);
                 android.graphics.Matrix matrix = new android.graphics.Matrix();
-                matrix.setRectToRect(new RectF(0, 0, icon.getWidth(), icon.getHeight()), iconRect, android.graphics.Matrix.ScaleToFit.FILL);
+                matrix.setRectToRect(new RectF(0, 0, icon.getWidth(), icon.getHeight()), iconRect,
+                        android.graphics.Matrix.ScaleToFit.FILL);
                 shader.setLocalMatrix(matrix);
                 canvas.drawRoundRect(iconRect, cornerRadius, cornerRadius, roundPaint);
             }
@@ -242,7 +297,9 @@ public class AppGridView extends View {
             if (title.length() > 5) {
                 title = title.substring(0, 4) + "...";
             }
-            canvas.drawText(title, centerX, centerY + iconSize / 2 + 10 * density + offsetY, mTextPaint);
+            mTextPaint.setColor(isSelected ? selectedLabelColor : normalLabelColor);
+            canvas.drawText(title, centerX, iconTop + iconSize + 14f * mDensity, mTextPaint);
         }
+        canvas.restoreToCount(save);
     }
 }

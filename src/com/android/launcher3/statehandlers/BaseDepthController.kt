@@ -42,6 +42,38 @@ interface BaseDepthController {
     val folderZoom: MultiPropertyFactory<*>.MultiProperty?
 
     /**
+     * Immediately commits the target depth for async blur & scrim chasing (e.g. on finger release
+     * or programmatic state transition) to avoid double-easing lag.
+     */
+    fun commitAsyncBlurTargetDepth(depth: Float) {}
+
+    fun commitAsyncBlurTargetForState(state: BaseState<*>) {}
+
+    /** Clears any committed async blur target override so live drag depth drives blur directly. */
+    fun clearAsyncBlurTargetOverride() {}
+
+    /**
+     * Drives live gesture-coupled Overview blur & scrim target [0f, 1f] (matching AviumShade's
+     * Control Center drag curve) while swiping up from an app or Home into Overview.
+     */
+    fun setGestureOverviewBlurFraction(fraction: Float) {}
+
+    /** Clears live gesture-coupled Overview blur override once the gesture ends or cancels. */
+    fun clearGestureOverviewBlurFraction() {}
+
+    /**
+     * Seeds the async blur driver from [depth] when starting a programmatic reveal (e.g. 3-button
+     * Home from an app) while the driver is idle so the release curve plays smoothly from peak.
+     */
+    fun seedAsyncBlurFromDepthIfIdle(depth: Float) {}
+
+    /** Marks whether an expanded Folder overlay is actively blurring the underlying workspace. */
+    fun setFolderOverlayBlurActive(active: Boolean) {}
+
+    /** Marks whether the Edge Letter Index overlay is actively blurring the underlying workspace. */
+    fun setIndexOverlayBlurActive(active: Boolean) {}
+
+    /**
      * Property for overlay depth effects (e.g. AppIndex overlay).
      */
     val overlayDepth: MultiPropertyFactory<*>.MultiProperty?

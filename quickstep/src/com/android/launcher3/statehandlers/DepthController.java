@@ -109,10 +109,11 @@ public class DepthController<
      * Sets if the underlying activity is started or not
      */
     public void dispose() {
+        releaseAsyncBlur();
         stateDepth.setValue(DEPTH_0_PERCENT);
         widgetDepth.setValue(DEPTH_0_PERCENT);
         folderDepth.setValue(DEPTH_0_PERCENT);
-        overlayDepth.setValue(DEPTH_0_PERCENT);
+        indexOverlayDepth.setValue(DEPTH_0_PERCENT);
         setActivityStarted(false);
         View rootView = mContainer.getRootView();
         if (rootView != null && mOnAttachListener != null) {
@@ -136,6 +137,10 @@ public class DepthController<
 
     @Override
     public void setState(STATE toState) {
+        clearAsyncBlurTargetOverride();
+        if (toState != mContainer.getBackgroundAppState()) {
+            clearGestureOverviewBlurFraction();
+        }
         stateDepth.setValue(toState.getDepth(mContainer));
         if (toState == mContainer.getBackgroundAppState()) {
             addOnDrawListener();
@@ -149,9 +154,28 @@ public class DepthController<
             return;
         }
 
+        if (toState != mContainer.getBackgroundAppState()) {
+            clearGestureOverviewBlurFraction();
+        }
         float toDepth = toState.getDepth(mContainer);
+        if (!config.isUserControlled() && canRunAsyncBlur()) {
+            commitAsyncBlurTargetDepth(resolveStateBlurTarget(toState));
+            animation.addEndListener(success -> clearAsyncBlurTargetOverride());
+        } else {
+            clearAsyncBlurTargetOverride();
+        }
         animation.setFloat(stateDepth, MULTI_PROPERTY_VALUE, toDepth,
                 config.getInterpolator(ANIM_DEPTH, LINEAR));
+    }
+
+    public float resolveStateBlurTarget(STATE toState) {
+        return toState.getDepth(mContainer);
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public void commitAsyncBlurTargetForState(BaseState<?> state) {
+        commitAsyncBlurTargetDepth(resolveStateBlurTarget((STATE) state));
     }
 
     @Override
@@ -193,6 +217,7 @@ public class DepthController<
         writer.println(prefix + "\tmStateDepth=" + stateDepth.getValue());
         writer.println(prefix + "\tmWidgetDepth=" + widgetDepth.getValue());
         writer.println(prefix + "\tmCurrentBlur=" + mCurrentBlur);
+        writer.println(prefix + "\tmAsyncBlurChasing=" + isAsyncBlurChasing());
         writer.println(prefix + "\tmInEarlyWakeUp=" + mInEarlyWakeUp);
         writer.println(prefix + "\tmPauseBlurs=" + mPauseBlurs);
         writer.println(prefix + "\tmWaitingOnSurfaceValidity=" + mWaitingOnSurfaceValidity);

@@ -19,7 +19,6 @@ package com.android.quickstep.util
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.AnimatorSet
-import android.animation.ValueAnimator
 import android.graphics.Matrix
 import android.graphics.Path
 import android.graphics.RectF
@@ -49,6 +48,7 @@ import com.android.launcher3.states.StateAnimationConfig.SKIP_DEPTH_CONTROLLER
 import com.android.launcher3.states.StateAnimationConfig.SKIP_OVERVIEW
 import com.android.launcher3.states.StateAnimationConfig.SKIP_SCRIM
 import com.android.launcher3.uioverrides.QuickstepLauncher
+import com.android.launcher3.util.WindowBlurState
 import com.android.quickstep.views.RecentsView
 
 const val TAG = "ScalingWorkspaceRevealAnim"
@@ -134,9 +134,8 @@ class ScalingWorkspaceRevealAnim(
             LauncherState.BACKGROUND_APP,
             setupConfig,
         )
-        if (playBlur) {
-            addBlurLayer()
-        }
+        // Let LauncherDepthController's 120Hz AviumChoreographerBlurDriver smoothly release any
+        // live gesture blur & Monet scrim instead of hard-cutting to 0 and restarting a linear layer.
 
         val fromSize =
             if (forceScalingAnimation && workspace.scaleX == MAX_SIZE) {
@@ -192,10 +191,15 @@ class ScalingWorkspaceRevealAnim(
 
         var depthController: LauncherDepthController? = null
         if (playBlur) {
-            // Match the Wallpaper depth to the rest of the content.
+            // Smoothly hand off any live swipe-up blur & wallpaper zoom to the shared 120Hz
+            // critically-damped chase driver (zero 81 -> 0 -> 96 snap).
             depthController = (launcher as? QuickstepLauncher)?.depthController
             transitionConfig.setInterpolator(StateAnimationConfig.ANIM_DEPTH, SCALE_INTERPOLATOR)
-            depthController?.pauseBlursOnWindows(true) // Blurring is handled by the scrim layer.
+            depthController?.seedAsyncBlurFromDepthIfIdle(
+                LauncherState.BACKGROUND_APP.getDepth(launcher)
+            )
+            depthController?.commitAsyncBlurTargetDepth(0f)
+            depthController?.clearGestureOverviewBlurFraction()
             depthController?.stateDepth?.value = LauncherState.BACKGROUND_APP.getDepth(launcher)
             depthController?.setStateWithAnimation(
                 LauncherState.NORMAL,
@@ -203,17 +207,6 @@ class ScalingWorkspaceRevealAnim(
                 animation,
             )
 
-            // Add a blur animation to the scrim layer.
-            val maxBlurRadius =
-                launcher.resources.getDimensionPixelSize(R.dimen.max_depth_blur_radius_enhanced)
-            val blurAnimator = ValueAnimator.ofFloat(1f, 0f)
-            blurAnimator.interpolator = BLUR_INTERPOLATOR
-            blurAnimator.addUpdateListener {
-                applyBlur(maxBlurRadius * blurAnimator.animatedValue as Float)
-            }
-            animation.add(blurAnimator)
-
-            // Make sure that the contrast scrim animates correctly (alongside the blur) if needed.
             transitionConfig.setInterpolator(
                 StateAnimationConfig.ANIM_SCRIM_FADE,
                 BLUR_INTERPOLATOR,
@@ -325,7 +318,7 @@ class ScalingWorkspaceRevealAnim(
     }
 
     private fun addBlurLayer() {
-        val isAllowBlurLauncher = android.os.SystemProperties.getBoolean("persist.avium.launcherblur", false)
+        val isAllowBlurLauncher = WindowBlurState.getInstance(launcher).value
         if (!isAllowBlurLauncher) {
             return
         }

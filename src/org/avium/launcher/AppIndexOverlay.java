@@ -21,20 +21,34 @@ import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
+import androidx.annotation.Nullable;
+
+import com.android.launcher3.Launcher;
 import com.android.launcher3.model.data.AppInfo;
+import com.android.launcher3.statehandlers.BaseDepthController;
+import com.android.launcher3.views.ActivityContext;
 
 import org.avium.launcher.ui.AppGridView;
-import org.avium.launcher.ui.LetterIndicatorView;
 import org.avium.launcher.ui.LetterIndexBar;
+import org.avium.launcher.ui.LetterIndicatorView;
 
 import java.util.List;
 
+/**
+ * Edge Letter Index floating container hosting {@link LetterIndexBar}, {@link LetterIndicatorView},
+ * and {@link AppGridView}. Wallpaper Kawase blur, workspace {@code RenderEffect} blur, and Monet
+ * frosted scrim are owned atomically by {@code LauncherDepthController} so desktop icons stay
+ * blurred throughout the session without competing {@code RenderEffect} writes.
+ */
 public class AppIndexOverlay extends FrameLayout {
 
-    private static final int LETTER_BAR_WIDTH_DP = 20;
+    private static final int LETTER_BAR_WIDTH_DP = 26;
     private static final int APP_GRID_WIDTH_DP = 280;
     private static final int APP_GRID_HEIGHT_DP = 380;
-    private static final int GRID_TO_BAR_SPACING_DP = 2;
+    private static final int GRID_TO_BAR_SPACING_DP = 10;
+
+    @Nullable private final Launcher mLauncher;
+    @Nullable private Runnable mOnWindowHiddenListener;
 
     private LetterIndexBar mLetterBar;
     private AppGridView mAppGrid;
@@ -52,6 +66,8 @@ public class AppIndexOverlay extends FrameLayout {
 
     public AppIndexOverlay(Context context, AttributeSet attrs) {
         super(context, attrs);
+        ActivityContext actCtx = ActivityContext.lookupContextNoThrow(context);
+        mLauncher = (actCtx instanceof Launcher) ? (Launcher) actCtx : null;
         init(context);
     }
 
@@ -65,22 +81,50 @@ public class AppIndexOverlay extends FrameLayout {
         setClipChildren(false);
         setClipToPadding(false);
 
-        mLetterBar = new LetterIndexBar(context);
-        LayoutParams barParams = new LayoutParams(mLetterBarWidth, ViewGroup.LayoutParams.WRAP_CONTENT);
-        barParams.gravity = Gravity.RIGHT | Gravity.CENTER_VERTICAL;
-        barParams.rightMargin = (int) (4 * density);
-        addView(mLetterBar, barParams);
-
         mAppGrid = new AppGridView(context);
         LayoutParams gridParams = new LayoutParams(mAppGridWidth, mAppGridHeight);
         gridParams.gravity = Gravity.LEFT | Gravity.TOP;
         gridParams.leftMargin = mLetterBarWidth + mSpacing;
         addView(mAppGrid, gridParams);
 
+        mLetterBar = new LetterIndexBar(context);
+        mLetterBar.setBackdropRoot(mAppGrid);
+        LayoutParams barParams = new LayoutParams(
+                mLetterBarWidth, ViewGroup.LayoutParams.WRAP_CONTENT);
+        barParams.gravity = Gravity.RIGHT | Gravity.CENTER_VERTICAL;
+        barParams.rightMargin = (int) (4 * density);
+        addView(mLetterBar, barParams);
+
         mCurrentLetterView = new LetterIndicatorView(context);
+        mCurrentLetterView.setBackdropRoot(mAppGrid);
         addView(mCurrentLetterView, new LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    public void setOnWindowHiddenListener(@Nullable Runnable listener) {
+        mOnWindowHiddenListener = listener;
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility != VISIBLE && mOnWindowHiddenListener != null) {
+            mOnWindowHiddenListener.run();
+        }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        if (mOnWindowHiddenListener != null) {
+            mOnWindowHiddenListener.run();
+        } else if (mLauncher != null) {
+            BaseDepthController depthController = mLauncher.getDepthController();
+            if (depthController != null) {
+                depthController.setIndexOverlayBlurActive(false);
+            }
+        }
     }
 
     public void setEdgeSide(boolean isLeftEdge) {
@@ -89,7 +133,9 @@ public class AppIndexOverlay extends FrameLayout {
         int barMargin = (int) (4 * density);
 
         LayoutParams barParams = (LayoutParams) mLetterBar.getLayoutParams();
-        barParams.gravity = isLeftEdge ? (Gravity.LEFT | Gravity.CENTER_VERTICAL) : (Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        barParams.gravity = isLeftEdge
+                ? (Gravity.LEFT | Gravity.CENTER_VERTICAL)
+                : (Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         barParams.leftMargin = isLeftEdge ? barMargin : 0;
         barParams.rightMargin = isLeftEdge ? 0 : barMargin;
         mLetterBar.setLayoutParams(barParams);
@@ -144,6 +190,7 @@ public class AppIndexOverlay extends FrameLayout {
             params.topMargin = newTopMargin;
             mCurrentLetterView.setLayoutParams(params);
         }
+        mCurrentLetterView.invalidate();
     }
 
     public void setLetters(List<String> letters) {
@@ -156,6 +203,7 @@ public class AppIndexOverlay extends FrameLayout {
 
     public void setApps(List<AppInfo> apps) {
         mAppGrid.setApps(apps);
+        mCurrentLetterView.invalidate();
     }
 
     public void setSelectedLetterIndex(int index) {
@@ -213,6 +261,10 @@ public class AppIndexOverlay extends FrameLayout {
         int gridTop = mAppGrid.getTop();
         int gridBottom = mAppGrid.getBottom();
         return x >= gridLeft && x <= gridRight && y >= gridTop && y <= gridBottom;
+    }
+
+    public boolean isLetterBarReady() {
+        return mLetterBar != null && mLetterBar.getHeight() > 0;
     }
 
     public int getLetterIndexAtY(float y) {

@@ -50,6 +50,7 @@ import com.android.launcher3.taskbar.TaskbarInteractor;
 import com.android.launcher3.taskbar.TaskbarThresholdUtils;
 import com.android.launcher3.uioverrides.QuickstepLauncher;
 import com.android.launcher3.util.VibratorWrapper;
+import com.android.launcher3.util.WindowBlurState;
 import com.android.quickstep.SystemUiProxy;
 import com.android.quickstep.util.AnimatorControllerWithResistance;
 import com.android.quickstep.util.MotionPauseDetector;
@@ -170,11 +171,16 @@ public class NoButtonNavbarToOverviewTouchController extends PortraitStatesTouch
         }
 
         if (mFromState == NORMAL && mToState == HINT_STATE) {
-            mNormalToHintOverviewScrimAnimator = ObjectAnimator.ofArgb(
-                    mLauncher.getScrimView(),
-                    VIEW_BACKGROUND_COLOR,
-                    mFromState.getWorkspaceScrimColor(mLauncher),
-                    mToState.getWorkspaceScrimColor(mLauncher));
+            if (!WindowBlurState.getInstance(mLauncher).getValue()) {
+                mNormalToHintOverviewScrimAnimator = ObjectAnimator.ofArgb(
+                        mLauncher.getScrimView(),
+                        VIEW_BACKGROUND_COLOR,
+                        mFromState.getWorkspaceScrimColor(mLauncher),
+                        mToState.getWorkspaceScrimColor(mLauncher));
+            } else {
+                mNormalToHintOverviewScrimAnimator = null;
+                mLauncher.getDepthController().setGestureOverviewBlurFraction(0f);
+            }
         }
         mStartedOverview = false;
         mReachedOverview = false;
@@ -191,6 +197,11 @@ public class NoButtonNavbarToOverviewTouchController extends PortraitStatesTouch
         super.updateProgress(fraction);
         if (mNormalToHintOverviewScrimAnimator != null) {
             mNormalToHintOverviewScrimAnimator.setCurrentFraction(fraction);
+        } else if (mFromState == NORMAL && mToState == HINT_STATE && !mStartedOverview
+                && WindowBlurState.getInstance(mLauncher).getValue()) {
+            // Soft leading frosted mist while pulling up from Home before pause triggers Overview.
+            float leadingMist = Utilities.boundToRange(fraction * 1.6f, 0f, 0.40f);
+            mLauncher.getDepthController().setGestureOverviewBlurFraction(leadingMist);
         }
     }
 
@@ -203,6 +214,7 @@ public class NoButtonNavbarToOverviewTouchController extends PortraitStatesTouch
         if (mStartedOverview) {
             goToOverviewOnDragEnd(velocity);
         } else {
+            mLauncher.getDepthController().clearGestureOverviewBlurFraction();
             InteractionJankMonitorWrapper.cancel(Cuj.CUJ_LAUNCHER_APP_SWIPE_TO_RECENTS);
             super.onDragEnd(velocity);
         }
@@ -240,6 +252,7 @@ public class NoButtonNavbarToOverviewTouchController extends PortraitStatesTouch
             return;
         }
         mNormalToHintOverviewScrimAnimator = null;
+        mLauncher.getDepthController().clearGestureOverviewBlurFraction();
         mCurrentAnimation.getTarget().addListener(newSingleUseCancelListener(() ->
                 mLauncher.getStateManager().goToState(OVERVIEW, true, forSuccessCallback(() -> {
                     mOverviewResistYAnim = AnimatorControllerWithResistance

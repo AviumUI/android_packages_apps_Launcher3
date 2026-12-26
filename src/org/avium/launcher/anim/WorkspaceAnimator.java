@@ -15,213 +15,116 @@
  */
 package org.avium.launcher.anim;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.ValueAnimator;
-import android.graphics.RenderEffect;
-import android.graphics.Shader;
 import android.view.View;
 
+import androidx.dynamicanimation.animation.DynamicAnimation;
+import androidx.dynamicanimation.animation.SpringAnimation;
+
+import com.android.launcher3.Hotseat;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.Workspace;
 import com.android.launcher3.statehandlers.BaseDepthController;
-import com.android.launcher3.util.MultiPropertyFactory.MultiProperty;
 
+import org.avium.launcher.theme.AviumMotionSpecs;
+
+import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Coordinates workspace spatial scale and delegates wallpaper/workspace depth blur to
+ * {@link BaseDepthController} so {@code LauncherDepthController} remains the single unified owner
+ * of {@code Workspace} and {@code Hotseat} {@code RenderEffect}s with zero competing drivers.
+ */
 public class WorkspaceAnimator {
 
-    private static final float BLUR_RADIUS = 60f;
-    private static final float BLUR_STEP_PX = 2f;
-    private static final float WALLPAPER_DEPTH = 0.7f;
-    private static final float WORKSPACE_SCALE = 0.92f;
-    private static final int ANIM_DURATION = 200;
+    private static final float WORKSPACE_SCALE = 0.93f;
 
     private final Launcher mLauncher;
-    private ValueAnimator mAnimator;
-    private boolean mReplacingAnimator;
-    private float mCurrentBlurRadius;
-    private float mLastAppliedBlurRadius = 0f;
-    private RenderEffect mCachedBlurEffect;
-    private boolean mHardwareLayerActive;
+    private final List<SpringAnimation> mActiveSprings = new ArrayList<>(4);
 
     public WorkspaceAnimator(Launcher launcher) {
         mLauncher = launcher;
     }
 
     public void animate(boolean show, Runnable onEnd) {
-        animate(show, onEnd, true, true);
+        animate(show, onEnd, true);
     }
 
     public void animateBlur(boolean show, Runnable onEnd) {
-        animate(show, onEnd, false, false);
+        BaseDepthController depthController = mLauncher.getDepthController();
+        if (depthController != null) {
+            depthController.setFolderOverlayBlurActive(show);
+        }
+        if (onEnd != null) {
+            onEnd.run();
+        }
     }
 
-    private void animate(
-            boolean show, Runnable onEnd, boolean scaleWorkspace, boolean animateDepth) {
-        Workspace<?> workspace = mLauncher.getWorkspace();
-        if (workspace == null) return;
-
-        if (mAnimator != null && mAnimator.isRunning()) {
-            mReplacingAnimator = true;
-            mAnimator.cancel();
-            mReplacingAnimator = false;
+    private void animate(boolean show, Runnable onEnd, boolean scaleWorkspace) {
+        BaseDepthController depthController = mLauncher.getDepthController();
+        if (depthController != null) {
+            depthController.setIndexOverlayBlurActive(show);
         }
 
-        float targetScale = show ? WORKSPACE_SCALE : 1f;
-        float startScale = workspace.getScaleX();
-        float startDepth = animateDepth ? getWallpaperDepth() : 0f;
-        float targetDepth = show ? WALLPAPER_DEPTH : 0f;
-        float startBlur = mCurrentBlurRadius;
-        float targetBlur = show ? BLUR_RADIUS : 0f;
+        cancelSprings();
+        if (scaleWorkspace) {
+            float targetScale = show ? WORKSPACE_SCALE : 1f;
+            float stiffness = show
+                    ? AviumMotionSpecs.DEFAULT_SPATIAL_STIFFNESS
+                    : AviumMotionSpecs.FAST_SPATIAL_STIFFNESS;
+            float damping = show
+                    ? AviumMotionSpecs.DEFAULT_SPATIAL_DAMPING
+                    : AviumMotionSpecs.FAST_SPATIAL_DAMPING;
 
-        setBlurTargetHardwareLayer(true);
-        setEarlyWakeup(true);
+            Workspace<?> workspace = mLauncher.getWorkspace();
+            Hotseat hotseat = mLauncher.getHotseat();
+            startScaleSprings(workspace, targetScale, stiffness, damping);
+            startScaleSprings(hotseat, targetScale, stiffness, damping);
+        }
 
-        mAnimator = ValueAnimator.ofFloat(0f, 1f);
-        ValueAnimator animator = mAnimator;
-        final boolean[] cancelled = {false};
-        mAnimator.setDuration(ANIM_DURATION);
-        mAnimator.setInterpolator(new android.view.animation.DecelerateInterpolator());
-        mAnimator.addUpdateListener(anim -> {
-            float fraction = anim.getAnimatedFraction();
-            if (scaleWorkspace) {
-                float scale = startScale + (targetScale - startScale) * fraction;
-                workspace.setScaleX(scale);
-                workspace.setScaleY(scale);
-            }
+        if (onEnd != null) {
+            onEnd.run();
+        }
+    }
 
-            if (animateDepth) {
-                float depth = startDepth + (targetDepth - startDepth) * fraction;
-                setWallpaperDepth(depth);
-            }
-
-            float blurRadius = startBlur + (targetBlur - startBlur) * fraction;
-            applyBlur(blurRadius);
-        });
-
-        mAnimator.addListener(new AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationCancel(Animator animation) {
-                cancelled[0] = true;
-                if (!mReplacingAnimator) {
-                    setEarlyWakeup(false);
-                    resetWorkspaceEffects(workspace, scaleWorkspace, animateDepth);
-                }
-            }
-
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                if (mAnimator == animator) {
-                    mAnimator = null;
-                }
-                if (cancelled[0]) {
-                    return;
-                }
-                setEarlyWakeup(false);
-                if (!show) {
-                    resetWorkspaceEffects(workspace, scaleWorkspace, animateDepth);
-                } else {
-                    setBlurTargetHardwareLayer(false);
-                }
-                if (onEnd != null) {
-                    onEnd.run();
-                }
-            }
-        });
-
-        mAnimator.start();
+    private void startScaleSprings(View view, float targetScale, float stiffness, float damping) {
+        if (view == null) return;
+        if (view.getWidth() > 0 && view.getHeight() > 0) {
+            view.setPivotX(view.getWidth() * 0.5f);
+            view.setPivotY(view.getHeight() * 0.5f);
+        }
+        SpringAnimation sx = AviumMotionSpecs.createSpring(
+                view, DynamicAnimation.SCALE_X, targetScale, stiffness, damping);
+        SpringAnimation sy = AviumMotionSpecs.createSpring(
+                view, DynamicAnimation.SCALE_Y, targetScale, stiffness, damping);
+        mActiveSprings.add(sx);
+        mActiveSprings.add(sy);
+        sx.start();
+        sy.start();
     }
 
     public void cancel() {
-        if (mAnimator != null && mAnimator.isRunning()) {
-            mAnimator.cancel();
-        }
-    }
-
-    private void resetWorkspaceEffects(
-            Workspace<?> workspace, boolean resetScale, boolean resetDepth) {
-        if (resetScale) {
+        cancelSprings();
+        Workspace<?> workspace = mLauncher.getWorkspace();
+        if (workspace != null) {
             workspace.setScaleX(1f);
             workspace.setScaleY(1f);
         }
-        applyBlur(0f);
-        setBlurTargetHardwareLayer(false);
-        if (resetDepth) {
-            setWallpaperDepth(0f);
+        Hotseat hotseat = mLauncher.getHotseat();
+        if (hotseat != null) {
+            hotseat.setScaleX(1f);
+            hotseat.setScaleY(1f);
         }
-    }
-
-    private void setBlurTargetHardwareLayer(boolean enabled) {
-        if (mHardwareLayerActive == enabled) {
-            return;
-        }
-        List<View> blurTargets = mLauncher.getDepthBlurTargets();
-        if (blurTargets == null || blurTargets.isEmpty()) {
-            mHardwareLayerActive = false;
-            return;
-        }
-        int layerType = enabled ? View.LAYER_TYPE_HARDWARE : View.LAYER_TYPE_NONE;
-        for (View target : blurTargets) {
-            if (target != null) {
-                target.setLayerType(layerType, null);
-            }
-        }
-        mHardwareLayerActive = enabled;
-    }
-
-    private void setEarlyWakeup(boolean enabled) {
         BaseDepthController depthController = mLauncher.getDepthController();
         if (depthController != null) {
-            depthController.setEarlyWakeup(enabled);
+            depthController.setIndexOverlayBlurActive(false);
         }
     }
 
-    private float getWallpaperDepth() {
-        BaseDepthController depthController = mLauncher.getDepthController();
-        if (depthController != null) {
-            MultiProperty overlayDepth = depthController.getOverlayDepth();
-            if (overlayDepth != null) {
-                return overlayDepth.getValue();
-            }
+    private void cancelSprings() {
+        for (int i = 0, n = mActiveSprings.size(); i < n; i++) {
+            mActiveSprings.get(i).cancel();
         }
-        return 0f;
-    }
-
-    private void setWallpaperDepth(float depth) {
-        BaseDepthController depthController = mLauncher.getDepthController();
-        if (depthController != null) {
-            MultiProperty overlayDepth = depthController.getOverlayDepth();
-            if (overlayDepth != null) {
-                overlayDepth.setValue(depth);
-            }
-        }
-    }
-
-    private void applyBlur(float blurRadius) {
-        mCurrentBlurRadius = Math.max(0f, blurRadius);
-        List<View> blurTargets = mLauncher.getDepthBlurTargets();
-        if (blurTargets == null || blurTargets.isEmpty()) return;
-
-        float quantized = mCurrentBlurRadius < 1f
-                ? 0f
-                : Math.min(BLUR_RADIUS, Math.round(mCurrentBlurRadius / BLUR_STEP_PX) * BLUR_STEP_PX);
-        if (quantized == mLastAppliedBlurRadius) {
-            return;
-        }
-        mLastAppliedBlurRadius = quantized;
-
-        if (quantized <= 0f) {
-            mCachedBlurEffect = null;
-        } else {
-            mCachedBlurEffect = RenderEffect.createBlurEffect(
-                    quantized, quantized, Shader.TileMode.CLAMP);
-        }
-
-        for (View target : blurTargets) {
-            if (target != null) {
-                target.setRenderEffect(mCachedBlurEffect);
-            }
-        }
+        mActiveSprings.clear();
     }
 }

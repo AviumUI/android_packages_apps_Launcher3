@@ -128,5 +128,5 @@
     <color name="widget_picker_clickable_list_header_background">@color/materialColorSecondaryContainer</color>
     <color name="widget_picker_expand_icon_button_background">@color/customColorSurfaceEffect1</color>
     <color name="widget_picker_sheet_background_bottom_layer">@color/launcher_scrim_color</color>
-    <color name="launcher_scrim_color">#52000000</color>
+    <color name="launcher_scrim_color">#1F000000</color>
 </resources>

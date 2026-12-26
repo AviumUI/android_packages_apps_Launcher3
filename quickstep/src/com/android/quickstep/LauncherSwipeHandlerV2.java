@@ -454,11 +454,13 @@ public class LauncherSwipeHandlerV2 extends AbsSwipeUpHandler<
 
         String packageName = sourceTaskView.getFirstTask().key.getComponent().getPackageName();
         UserHandle user = UserHandle.of(sourceTaskView.getFirstTask().key.userId);
+        StableViewInfo closingSvi = StableViewInfo.fromLaunchCookies(launchCookies);
         View workspaceView = mContainer.getFirstHomeElementForAppClose(
-                StableViewInfo.fromLaunchCookies(launchCookies),
+                closingSvi,
                 packageName,
                 user);
-        return AviumLargeFolderManager.resolveClosingTarget(workspaceView, packageName, user);
+        return AviumLargeFolderManager.resolveClosingTarget(
+                mContainer, workspaceView, closingSvi, packageName, user);
     }
 
     @Override

@@ -52,8 +52,12 @@ public class AllAppsSwipeController extends AbstractStateChangeTouchController {
             Interpolators.clampToProgress(
                     LINEAR, ALL_APPS_SCRIM_VISIBLE_THRESHOLD, ALL_APPS_STAGGERED_FADE_THRESHOLD);
 
-    // Depth to apply behind All Apps when it's presented on a sheet.
-    private static final Interpolator ALL_APPS_SHEET_DEPTH = DECELERATED_EASE;
+    // Depth to apply behind All Apps when it's presented on a sheet (matching AviumShade's
+    // 0..0.55 open and 0..0.65 close drag response curves fed into the 120Hz async blur spring).
+    private static final Interpolator ALL_APPS_SHEET_DEPTH_OPEN =
+            Interpolators.clampToProgress(LINEAR, 0f, 0.55f);
+    private static final Interpolator ALL_APPS_SHEET_DEPTH_CLOSE =
+            Interpolators.clampToProgress(LINEAR, 0f, 0.65f);
 
     public AllAppsSwipeController(Launcher l) {
         super(l, SingleAxisSwipeDetector.VERTICAL);
@@ -131,9 +135,9 @@ public class AllAppsSwipeController extends AbstractStateChangeTouchController {
                     isDesktop ? EMPHASIZED : ACCELERATE);
         }
         config.setInterpolator(ANIM_WORKSPACE_SCALE,
-                Interpolators.reverse(ALL_APPS_SHEET_DEPTH));
-        config.setInterpolator(ANIM_HOTSEAT_SCALE, Interpolators.reverse(ALL_APPS_SHEET_DEPTH));
-        config.setInterpolator(ANIM_DEPTH, Interpolators.reverse(ALL_APPS_SHEET_DEPTH));
+                Interpolators.reverse(DECELERATED_EASE));
+        config.setInterpolator(ANIM_HOTSEAT_SCALE, Interpolators.reverse(DECELERATED_EASE));
+        config.setInterpolator(ANIM_DEPTH, ALL_APPS_SHEET_DEPTH_CLOSE);
     }
 
     /**
@@ -147,8 +151,8 @@ public class AllAppsSwipeController extends AbstractStateChangeTouchController {
             config.setInterpolator(ANIM_VERTICAL_PROGRESS,
                     isDesktop ? EMPHASIZED_DECELERATE : EMPHASIZED);
         }
-        config.setInterpolator(ANIM_WORKSPACE_SCALE, ALL_APPS_SHEET_DEPTH);
-        config.setInterpolator(ANIM_HOTSEAT_SCALE, ALL_APPS_SHEET_DEPTH);
-        config.setInterpolator(ANIM_DEPTH, ALL_APPS_SHEET_DEPTH);
+        config.setInterpolator(ANIM_WORKSPACE_SCALE, DECELERATED_EASE);
+        config.setInterpolator(ANIM_HOTSEAT_SCALE, DECELERATED_EASE);
+        config.setInterpolator(ANIM_DEPTH, ALL_APPS_SHEET_DEPTH_OPEN);
     }
 }

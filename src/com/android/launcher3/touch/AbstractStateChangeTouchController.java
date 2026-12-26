@@ -15,6 +15,7 @@
  */
 package com.android.launcher3.touch;
 
+import static com.android.app.animation.Interpolators.DECELERATED_EASE;
 import static com.android.app.animation.Interpolators.scrollInterpolatorForVelocity;
 import static com.android.launcher3.InvariantDeviceProfile.TYPE_DESKTOP;
 import static com.android.launcher3.LauncherAnimUtils.SUCCESS_TRANSITION_PROGRESS;
@@ -214,6 +215,13 @@ public abstract class AbstractStateChangeTouchController
         }
         mCanBlockFling = mFromState == NORMAL;
         mFlingBlockCheck.unblockFling();
+        clearDepthCommitOverride();
+    }
+
+    private void clearDepthCommitOverride() {
+        if (mLauncher.getDepthController() != null) {
+            mLauncher.getDepthController().clearAsyncBlurTargetOverride();
+        }
     }
 
     @Override
@@ -333,7 +341,7 @@ public abstract class AbstractStateChangeTouchController
 
         final float endProgress;
         final float startProgress;
-        final long duration;
+        long duration;
         // Increase the duration if we prevented the fling, as we are going against a high velocity.
         final int durationMultiplier = blockedFling && targetState == mFromState
                 ? LauncherAnimUtils.blockedFlingDurationFactor(velocity) : 1;
@@ -346,8 +354,16 @@ public abstract class AbstractStateChangeTouchController
             } else {
                 startProgress = Utilities.boundToRange(progress
                         + progressVelocity * getSingleFrameMs(mLauncher), 0f, 1f);
-                duration = BaseSwipeDetector.calculateDuration(velocity,
-                        endProgress - Math.max(progress, 0)) * durationMultiplier;
+                float remaining = endProgress - Math.max(progress, 0);
+                duration = BaseSwipeDetector.calculateDuration(velocity, remaining)
+                        * durationMultiplier;
+                if (targetState == ALL_APPS && mFromState != ALL_APPS) {
+                    // Match Control Center's 360ms fastest open cadence so hard flicks glide
+                    // smoothly instead of teleporting in 100ms.
+                    long minAllAppsOpenDuration = Math.round(
+                            Math.max(160f, 360f * Math.min(1f, remaining / 0.85f)));
+                    duration = Math.max(duration, minAllAppsOpenDuration);
+                }
             }
         } else {
             // Let the state manager know that the animation didn't go to the target state,
@@ -365,6 +381,9 @@ public abstract class AbstractStateChangeTouchController
                         Math.min(progress, 1) - endProgress) * durationMultiplier;
             }
         }
+        if (mLauncher.getDepthController() != null) {
+            mLauncher.getDepthController().commitAsyncBlurTargetForState(targetState);
+        }
         mCurrentAnimation.setEndAction(() -> onSwipeInteractionCompleted(targetState));
         ValueAnimator anim = mCurrentAnimation.getAnimationPlayer();
         anim.setFloatValues(startProgress, endProgress);
@@ -375,7 +394,10 @@ public abstract class AbstractStateChangeTouchController
                 mLauncher.getAppsView().onRelease();
                 mAllAppsOvershootStarted = false;
             } else {
-                mLauncher.getAppsView().addSpringFromFlingUpdateListener(anim, velocity, progress);
+                float cappedVelocity = Math.signum(velocity)
+                        * Math.min(Math.abs(velocity), 3.0f);
+                mLauncher.getAppsView().addSpringFromFlingUpdateListener(
+                        anim, cappedVelocity, progress);
             }
         }
         anim.start();
@@ -383,11 +405,17 @@ public abstract class AbstractStateChangeTouchController
 
     protected void updateSwipeCompleteAnimation(ValueAnimator animator, long expectedDuration,
             LauncherState targetState, float velocity, boolean isFling) {
+        if (targetState == ALL_APPS && mFromState != ALL_APPS) {
+            animator.setDuration(expectedDuration)
+                    .setInterpolator(DECELERATED_EASE);
+            return;
+        }
         animator.setDuration(expectedDuration)
                 .setInterpolator(scrollInterpolatorForVelocity(velocity));
     }
 
     protected void onSwipeInteractionCompleted(LauncherState targetState) {
+        clearDepthCommitOverride();
         onReachedFinalState(mToState);
         clearState();
         boolean shouldGoToTargetState = mGoingBetweenStates || (mToState != targetState);
@@ -443,6 +471,7 @@ public abstract class AbstractStateChangeTouchController
     }
 
     protected void clearState() {
+        clearDepthCommitOverride();
         cancelAnimationControllers();
         mGoingBetweenStates = true;
         mDetector.finishedScrolling();

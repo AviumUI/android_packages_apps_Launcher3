@@ -34,7 +34,8 @@ import com.android.launcher3.statemanager.BaseState
 import com.android.launcher3.statemanager.BaseState.FLAG_DISABLE_RESTORE_ABSOLUTE
 import com.android.launcher3.statemanager.BaseState.FLAG_DISABLE_RESTORE_EXCEPT_UI_MODE_CHANGE
 import com.android.launcher3.statemanager.BaseState.FLAG_IS_TASK_VIEW_INTERACTIVE
-import com.android.launcher3.util.Themes
+import com.android.launcher3.util.BlurBackgroundHelper
+import com.android.launcher3.util.WindowBlurState
 import com.android.launcher3.views.ActivityContext
 import com.android.quickstep.views.RecentsView
 import com.android.quickstep.views.RecentsViewContainer
@@ -92,8 +93,14 @@ open class RecentsState(@JvmField val ordinal: Int, private val mFlags: Int) :
 
     /** For this state, what color scrim should be drawn behind overview. */
     fun getScrimColor(context: Context) =
-        if (hasFlag(FLAG_SCRIM)) Themes.getAttrColor(context, R.attr.overviewScrimColor)
-        else Color.TRANSPARENT
+        if (hasFlag(FLAG_SCRIM)) {
+            BlurBackgroundHelper.getFullBleedBlurScrimColor(
+                context,
+                WindowBlurState.getInstance(context).value,
+            )
+        } else {
+            Color.TRANSPARENT
+        }
 
     open fun getOverviewScaleAndOffset(container: RecentsViewContainer) =
         floatArrayOf(NO_SCALE, NO_OFFSET)

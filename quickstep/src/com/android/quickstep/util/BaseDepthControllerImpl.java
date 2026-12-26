@@ -22,10 +22,12 @@ import android.content.Context;
 import android.gui.EarlyWakeupInfo;
 import android.os.Binder;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.Trace;
 import android.util.FloatProperty;
 import android.util.Log;
 import android.view.SurfaceControl;
+import android.view.View;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -43,6 +45,10 @@ import com.android.launcher3.util.ListenableRef;
 import com.android.launcher3.util.MultiPropertyFactory;
 import com.android.launcher3.util.MultiPropertyFactory.MultiProperty;
 import com.android.systemui.shared.system.BlurUtils;
+
+import org.avium.motion.blur.AviumBlurFocusCurve;
+import org.avium.motion.blur.AviumBlurPresets;
+import org.avium.motion.blur.AviumChoreographerBlurDriver;
 
 /**
  * Utility class for applying depth effect.
@@ -87,8 +93,8 @@ public class BaseDepthControllerImpl<
     public final MultiProperty widgetDepth;
     /** Property to set the depth for big folder expansion. */
     public final MultiProperty folderDepth;
-    /** Property to set the depth for overlay effects (e.g. AppIndex overlay). */
-    public final MultiProperty overlayDepth;
+    /** Property to set the depth for floating home overlays (e.g. Edge Letter Index). */
+    public final MultiProperty indexOverlayDepth;
     /** Property to set just the wallpaper zoom for folder expansion. */
     public final MultiProperty folderZoom;
 
@@ -134,13 +140,22 @@ public class BaseDepthControllerImpl<
     protected boolean mWaitingOnSurfaceValidity;
 
     private SurfaceControl mBlurSurface = null;
-    private SurfaceControl mLastAppliedBlurSurface = null;
-    private boolean mLastAppliedSurfaceOpaque = false;
-    private boolean mHasAppliedSurfaceState = false;
     /**
      * Info for early wakeup requests to SurfaceFlinger.
      */
     private final EarlyWakeupInfo mEarlyWakeupInfo = new EarlyWakeupInfo();
+
+    /** Shared 120Hz async blur driver unified with AviumShade (Control Center & Notifications). */
+    private final AviumChoreographerBlurDriver mAsyncBlurDriver;
+    protected float mCurrentLinearBlurExact;
+    protected float mCurrentBlurExact;
+    protected float mCurrentBlurScrimAlpha;
+    private float mCommittedAsyncBlurDepth = -1f;
+    private float mGestureOverviewBlurFraction = -1f;
+    private static final float OVERLAY_WALLPAPER_ZOOM_MAX = 0.125f;
+    private boolean mPendingIsSurfaceOpaque;
+    private boolean mLastAppliedOpaque;
+    private float mLastAppliedWallpaperZoom = -1f;
 
     public BaseDepthControllerImpl(CONTAINER container, ListenableRef<Boolean> blurState) {
         mContainer = container;
@@ -154,7 +169,7 @@ public class BaseDepthControllerImpl<
         stateDepth = depthProperty.get(DEPTH_INDEX_STATE_TRANSITION);
         widgetDepth = depthProperty.get(DEPTH_INDEX_WIDGET);
         folderDepth = depthProperty.get(DEPTH_INDEX_FOLDER);
-        overlayDepth = depthProperty.get(DEPTH_INDEX_OVERLAY);
+        indexOverlayDepth = depthProperty.get(DEPTH_INDEX_OVERLAY);
 
         if (Flags.enableExpressiveFolderExpansion()) {
             MultiPropertyFactory<AnimatedFloat> folderZoomFactory =
@@ -167,6 +182,13 @@ public class BaseDepthControllerImpl<
 
         mEarlyWakeupInfo.token = new Binder();
         mEarlyWakeupInfo.trace = BaseDepthControllerImpl.class.getName();
+
+        mAsyncBlurDriver = new AviumChoreographerBlurDriver(
+                AviumBlurPresets.BLUR_IN,
+                AviumBlurPresets.BLUR_OUT,
+                AviumBlurPresets.SCRIM_IN,
+                AviumBlurPresets.SCRIM_OUT,
+                this::onAsyncBlurFrame);
 
         mContainer.closeOnDestroy(blurState.forEach(mContainer.getUiExecutor(), blurEnabled -> {
             if (mCrossWindowBlursEnabled == blurEnabled) {
@@ -190,13 +212,13 @@ public class BaseDepthControllerImpl<
     }
 
     @Override
-    public MultiProperty getFolderZoom() {
-        return folderZoom;
+    public MultiProperty getOverlayDepth() {
+        return indexOverlayDepth;
     }
 
     @Override
-    public MultiProperty getOverlayDepth() {
-        return overlayDepth;
+    public MultiProperty getFolderZoom() {
+        return folderZoom;
     }
 
     /**
@@ -234,42 +256,44 @@ public class BaseDepthControllerImpl<
     protected void onInvalidSurface() { }
 
     protected void applyDepthAndBlur() {
-        applyDepthAndBlur(null, /* applyImmediately */ false, /* skipSimilarBlur */ true);
+        applyDepthAndBlur(
+                null,
+                /* applyTransactionImmediately */ false,
+                /* snapAsyncBlur */ false,
+                /* skipSimilarBlur */ true);
     }
 
     /**
      * Applies depth and blur to the container.
      *
      * @param surfaceTransaction optional SurfaceTransaction to apply the blur to.
-     * @param applyImmediately whether to apply the blur immediately or defer to the next frame.
+     * @param applyTransactionImmediately whether to apply the surface transaction immediately
+     *        rather than deferring to the RenderThread applier.
+     * @param snapAsyncBlur whether to snap blur directly without running the async chase spring.
      * @param skipSimilarBlur whether to skip applying blur if the change is minimal.
      */
     private void applyDepthAndBlur(@Nullable SurfaceTransaction surfaceTransaction,
-            boolean applyImmediately, boolean skipSimilarBlur) {
+            boolean applyTransactionImmediately, boolean snapAsyncBlur, boolean skipSimilarBlur) {
 
-        IBinder windowToken = mContainer.getRootView().getWindowToken();
-        float wallpaperZoom = mDepth;
-        if (Flags.enableExpressiveFolderExpansion()) {
-            wallpaperZoom = Math.max(wallpaperZoom, mWallpaperZoomOnly.value);
-        }
-
-        if (windowToken != null) {
-            mWallpaperManager.setWallpaperZoomOut(windowToken, wallpaperZoom);
-        }
+        syncWallpaperZoom(/* force */ false);
 
         if (!BlurUtils.supportsBlursOnWindows()) {
+            mAsyncBlurDriver.snapSilently(0f, 0f);
             mCurrentBlur = 0;
-            mHasAppliedSurfaceState = false;
-            mLastAppliedBlurSurface = null;
+            mCurrentLinearBlurExact = 0f;
+            mCurrentBlurExact = 0f;
+            mCurrentBlurScrimAlpha = 0f;
             applySurfaceTransaction(surfaceTransaction, /* applyImmediately */ true);
             clearWorkspaceDepthTargets();
             return;
         }
         if (mBaseSurface == null) {
             Log.d(TAG, "mSurface is null and mCurrentBlur is: " + mCurrentBlur);
+            mAsyncBlurDriver.snapSilently(0f, 0f);
             mCurrentBlur = 0;
-            mHasAppliedSurfaceState = false;
-            mLastAppliedBlurSurface = null;
+            mCurrentLinearBlurExact = 0f;
+            mCurrentBlurExact = 0f;
+            mCurrentBlurScrimAlpha = 0f;
             applySurfaceTransaction(surfaceTransaction, /* applyImmediately */ true);
             clearWorkspaceDepthTargets();
             return;
@@ -277,9 +301,11 @@ public class BaseDepthControllerImpl<
         if (!mBaseSurface.isValid()) {
             Log.d(TAG, "mSurface is not valid");
             mWaitingOnSurfaceValidity = true;
+            mAsyncBlurDriver.snapSilently(0f, 0f);
             mCurrentBlur = 0;
-            mHasAppliedSurfaceState = false;
-            mLastAppliedBlurSurface = null;
+            mCurrentLinearBlurExact = 0f;
+            mCurrentBlurExact = 0f;
+            mCurrentBlurScrimAlpha = 0f;
             applySurfaceTransaction(surfaceTransaction, /* applyImmediately */ true);
             clearWorkspaceDepthTargets();
             onInvalidSurface();
@@ -288,41 +314,263 @@ public class BaseDepthControllerImpl<
         mWaitingOnSurfaceValidity = false;
         boolean hasOpaqueBg = mContainer.getScrimView().isFullyOpaque();
         boolean isSurfaceOpaque = !mHasContentBehindContainer && hasOpaqueBg && !mPauseBlurs;
-        // Only use depth for blur, not wallpaper zoom amount in case only zoom is applied.
-        float blurAmount = mapDepthToBlur(mDepth);
-        SurfaceControl blurSurface = mBlurSurface != null ? mBlurSurface : mBaseSurface;
+        mPendingIsSurfaceOpaque = isSurfaceOpaque;
+        // Priority: live gesture-coupled Overview curve > max(state blur depth, overlay depth).
+        // Interactive workspace states (e.g. SPRING_LOADED, EDIT_MODE) retain mDepth for subtle
+        // wallpaper zoom while resolving state blur depth to 0f so desktop drags never blur icons
+        // or wallpaper, and active overlays (open Folder, Edge Letter Index, Widget depth) are
+        // never clobbered by Home reveal commits.
+        float blurAmount;
+        if (mGestureOverviewBlurFraction >= 0f) {
+            blurAmount = mGestureOverviewBlurFraction;
+        } else {
+            float resolvedStateDepth =
+                    mCommittedAsyncBlurDepth >= 0f
+                            ? mCommittedAsyncBlurDepth
+                            : getBlurStateDepth();
+            float effectiveDepth = Math.max(resolvedStateDepth, getActiveOverlayDepth());
+            blurAmount = mapDepthToBlur(effectiveDepth);
+        }
+        boolean allowBlur = shouldBlur();
+        float targetBlurPx = allowBlur ? (blurAmount * mMaxBlurRadius) : 0f;
+        float targetScrim = allowBlur ? blurAmount : 0f;
 
+        if (!snapAsyncBlur && allowBlur && canRunAsyncBlur()) {
+            // Attach to ScrimView (a real drawing view, not WILL_NOT_DRAW LauncherRootView) so
+            // Android DVRR keeps the display locked at active peak 120Hz across the full tail.
+            View hostView = mContainer.getScrimView() != null
+                    ? mContainer.getScrimView() : mContainer.getRootView();
+            mAsyncBlurDriver.attachHostView(hostView);
+            if (surfaceTransaction != null) {
+                // Hand off the currently active blur radius atomically inside the surface
+                // transition transaction (e.g. removing Overview Blur leash -> restoring
+                // mBaseSurface) without snapping the running 120Hz chase spring to zero.
+                applyResolvedBlur(
+                        surfaceTransaction,
+                        applyTransactionImmediately,
+                        mCurrentBlur,
+                        isSurfaceOpaque,
+                        mAsyncBlurDriver.isChasing()
+                                || (mCurrentBlur > 0 && mCurrentBlur < mMaxBlurRadius));
+            }
+            mAsyncBlurDriver.setTargets(targetBlurPx, targetScrim);
+            if (!mAsyncBlurDriver.isChasing()
+                    && surfaceTransaction == null
+                    && (!skipSimilarBlur || isSurfaceOpaque != mLastAppliedOpaque)) {
+                mCurrentLinearBlurExact = targetBlurPx;
+                float shapedBlur = AviumBlurFocusCurve.mapWindowBlurRadius(
+                        targetBlurPx, mMaxBlurRadius);
+                mCurrentBlurExact = shapedBlur;
+                mCurrentBlurScrimAlpha = targetScrim;
+                applyResolvedBlur(
+                        null,
+                        applyTransactionImmediately,
+                        Math.round(shapedBlur),
+                        isSurfaceOpaque,
+                        false);
+            }
+            return;
+        }
+
+        mAsyncBlurDriver.snapSilently(targetBlurPx, targetScrim);
+        mCurrentLinearBlurExact = targetBlurPx;
+        syncWallpaperZoom(/* force */ false);
+        float shapedBlur = allowBlur
+                ? AviumBlurFocusCurve.mapWindowBlurRadius(targetBlurPx, mMaxBlurRadius)
+                : 0f;
+        mCurrentBlurExact = shapedBlur;
+        mCurrentBlurScrimAlpha = targetScrim;
         int previousBlur = mCurrentBlur;
-        int newBlur = shouldBlur() ? (int) (blurAmount * mMaxBlurRadius) : 0;
+        int newBlur = Math.round(shapedBlur);
         int delta = Math.abs(newBlur - previousBlur);
-        if (skipSimilarBlur && delta < Utilities.dpToPx(1) && newBlur != 0 && previousBlur != 0
-                && blurAmount != 1f) {
+        if (skipSimilarBlur && surfaceTransaction == null && delta < Utilities.dpToPx(1)
+                && newBlur != 0 && previousBlur != 0 && blurAmount != 1f
+                && isSurfaceOpaque == mLastAppliedOpaque) {
             if (DEBUG) {
+                SurfaceControl blurSurface = mBlurSurface != null ? mBlurSurface : mBaseSurface;
                 Log.v(TAG, "Skipping small blur delta. newBlur: " + newBlur + " previousBlur: "
                         + previousBlur + " delta: " + delta + " surface: " + blurSurface);
             }
             return;
         }
-        boolean wantsEarlyWakeUp = blurAmount > 0 && blurAmount < 1;
-        boolean earlyWakeupChanged = wantsEarlyWakeUp != mInEarlyWakeUp;
-        if (skipSimilarBlur
-                && surfaceTransaction == null
-                && mHasAppliedSurfaceState
-                && mLastAppliedBlurSurface == blurSurface
-                && previousBlur == newBlur
-                && mLastAppliedSurfaceOpaque == isSurfaceOpaque
-                && !earlyWakeupChanged) {
-            onDepthAndBlurApplied();
+        applyResolvedBlur(
+                surfaceTransaction,
+                applyTransactionImmediately,
+                newBlur,
+                isSurfaceOpaque,
+                blurAmount > 0 && blurAmount < 1);
+    }
+
+    private void syncWallpaperZoom(boolean force) {
+        View rootView = mContainer.getRootView();
+        IBinder windowToken = rootView != null ? rootView.getWindowToken() : null;
+        if (windowToken == null) {
+            return;
+        }
+        float stateAndWidgetZoom = Math.max(stateDepth.getValue(), widgetDepth.getValue());
+        float expressiveFolderZoom =
+                Flags.enableExpressiveFolderExpansion() ? mWallpaperZoomOnly.value : 0f;
+        float asyncBlurFraction =
+                (mMaxBlurRadius > 0)
+                        ? Utilities.boundToRange(
+                                mCurrentLinearBlurExact / (float) mMaxBlurRadius, 0f, 1f)
+                        : 0f;
+        float overlayZoom = asyncBlurFraction * OVERLAY_WALLPAPER_ZOOM_MAX;
+        float targetZoom =
+                Utilities.boundToRange(
+                        Math.max(stateAndWidgetZoom, Math.max(expressiveFolderZoom, overlayZoom)),
+                        0f,
+                        1f);
+        if (!force
+                && mLastAppliedWallpaperZoom >= 0f
+                && Math.abs(targetZoom - mLastAppliedWallpaperZoom) < 0.0015f
+                && targetZoom > 0f
+                && targetZoom < 1f) {
+            return;
+        }
+        mLastAppliedWallpaperZoom = targetZoom;
+        mWallpaperManager.setWallpaperZoomOut(windowToken, targetZoom);
+    }
+
+    @Override
+    public void commitAsyncBlurTargetDepth(float depth) {
+        float clamped = sanitizeCommittedStateBlurDepth(Utilities.boundToRange(depth, 0f, 1f));
+        if (Float.compare(mCommittedAsyncBlurDepth, clamped) == 0) {
+            return;
+        }
+        mCommittedAsyncBlurDepth = clamped;
+        applyDepthAndBlur();
+    }
+
+    protected float getBlurStateDepth() {
+        return stateDepth.getValue();
+    }
+
+    protected float sanitizeCommittedStateBlurDepth(float depth) {
+        return depth;
+    }
+
+    protected float getActiveOverlayDepth() {
+        return Math.max(
+                widgetDepth.getValue(),
+                Math.max(folderDepth.getValue(), indexOverlayDepth.getValue()));
+    }
+
+    @Override
+    public void clearAsyncBlurTargetOverride() {
+        if (mCommittedAsyncBlurDepth < 0f) {
+            return;
+        }
+        mCommittedAsyncBlurDepth = -1f;
+        applyDepthAndBlur();
+    }
+
+    @Override
+    public void setGestureOverviewBlurFraction(float fraction) {
+        float clamped = Utilities.boundToRange(fraction, 0f, 1f);
+        if (Float.compare(mGestureOverviewBlurFraction, clamped) == 0) {
+            return;
+        }
+        mGestureOverviewBlurFraction = clamped;
+        applyDepthAndBlur();
+    }
+
+    @Override
+    public void clearGestureOverviewBlurFraction() {
+        if (mGestureOverviewBlurFraction < 0f) {
+            return;
+        }
+        mGestureOverviewBlurFraction = -1f;
+        applyDepthAndBlur();
+    }
+
+    @Override
+    public void seedAsyncBlurFromDepthIfIdle(float depth) {
+        if (mAsyncBlurDriver.isChasing() || mCurrentLinearBlurExact > 0.5f || !shouldBlur()) {
+            return;
+        }
+        float blurAmount = mapDepthToBlur(Utilities.boundToRange(depth, 0f, 1f));
+        float seedRadius = blurAmount * mMaxBlurRadius;
+        if (seedRadius <= 0f) {
+            return;
+        }
+        mAsyncBlurDriver.snapSilently(seedRadius, blurAmount);
+        mCurrentLinearBlurExact = seedRadius;
+        mCurrentBlurExact = AviumBlurFocusCurve.mapWindowBlurRadius(seedRadius, mMaxBlurRadius);
+        mCurrentBlurScrimAlpha = blurAmount;
+    }
+
+    protected boolean isGestureOverviewBlurActive() {
+        return mGestureOverviewBlurFraction >= 0f;
+    }
+
+    protected boolean canRunAsyncBlur() {
+        if (Looper.myLooper() == null) {
+            return false;
+        }
+        View rootView = mContainer.getRootView();
+        return rootView != null && rootView.isAttachedToWindow();
+    }
+
+    private void onAsyncBlurFrame(float radiusPx, float scrimAlpha, boolean isChasing) {
+        if (!BlurUtils.supportsBlursOnWindows() || mBaseSurface == null || !mBaseSurface.isValid()) {
+            mAsyncBlurDriver.snapSilently(0f, 0f);
+            mCurrentLinearBlurExact = 0f;
+            mCurrentBlurExact = 0f;
+            mCurrentBlurScrimAlpha = 0f;
+            return;
+        }
+        boolean allowBlur = shouldBlur();
+        float linearBlur = allowBlur ? Math.max(0f, radiusPx) : 0f;
+        float exactBlur = allowBlur
+                ? AviumBlurFocusCurve.mapWindowBlurRadius(linearBlur, mMaxBlurRadius)
+                : 0f;
+        int newBlur = Math.round(exactBlur);
+        float newScrim = allowBlur ? scrimAlpha : 0f;
+        boolean linearBlurChanged = Math.abs(linearBlur - mCurrentLinearBlurExact) >= 0.12f
+                || (!isChasing && linearBlur != mCurrentLinearBlurExact);
+        boolean exactBlurChanged = Math.abs(exactBlur - mCurrentBlurExact) >= 0.08f
+                || (!isChasing && exactBlur != mCurrentBlurExact);
+        boolean scrimChanged = Math.abs(newScrim - mCurrentBlurScrimAlpha) >= 0.002f
+                || (!isChasing && newScrim != mCurrentBlurScrimAlpha);
+        mCurrentLinearBlurExact = linearBlur;
+        mCurrentBlurExact = exactBlur;
+        mCurrentBlurScrimAlpha = newScrim;
+        syncWallpaperZoom(/* force */ !isChasing);
+        if (isChasing && newBlur == mCurrentBlur && !scrimChanged && !exactBlurChanged
+                && !linearBlurChanged
+                && mPendingIsSurfaceOpaque == mLastAppliedOpaque) {
+            // Keep ScrimView's DVRR frame-rate vote active while chasing so VRR never drops
+            // from 120Hz to 60Hz during the gentle asymptotic tail.
+            View scrim = mContainer.getScrimView();
+            if (scrim != null) {
+                scrim.invalidate();
+            }
+            return;
+        }
+        boolean wantsEarlyWakeUp = isChasing || (newBlur > 0 && newBlur < mMaxBlurRadius);
+        applyResolvedBlur(
+                null,
+                /* applyImmediately */ false,
+                newBlur,
+                mPendingIsSurfaceOpaque,
+                wantsEarlyWakeUp);
+    }
+
+    private void applyResolvedBlur(
+            @Nullable SurfaceTransaction surfaceTransaction,
+            boolean applyImmediately,
+            int newBlur,
+            boolean isSurfaceOpaque,
+            boolean wantsEarlyWakeUp) {
+        SurfaceControl blurSurface = mBlurSurface != null ? mBlurSurface : mBaseSurface;
+        if (blurSurface == null || !blurSurface.isValid()) {
             return;
         }
         mCurrentBlur = newBlur;
-        mLastAppliedBlurSurface = blurSurface;
-        mLastAppliedSurfaceOpaque = isSurfaceOpaque;
-        mHasAppliedSurfaceState = true;
-        if (DEBUG) {
-            Log.v(TAG, "Applying blur: " + mCurrentBlur + " to " + blurSurface
-                    + " applyImmediately: " + applyImmediately);
-        }
+        mLastAppliedOpaque = isSurfaceOpaque;
+        Log.v(TAG, "Applying blur: " + mCurrentBlur + " to " + blurSurface + " applyImmediately: "
+                + applyImmediately);
 
         if (surfaceTransaction == null) {
             surfaceTransaction = new SurfaceTransaction();
@@ -342,6 +590,14 @@ public class BaseDepthControllerImpl<
         applySurfaceTransaction(surfaceTransaction, applyImmediately);
 
         onDepthAndBlurApplied();
+    }
+
+    protected void releaseAsyncBlur() {
+        mAsyncBlurDriver.release();
+    }
+
+    protected boolean isAsyncBlurChasing() {
+        return mAsyncBlurDriver.isChasing();
     }
 
     private void applySurfaceTransaction(@Nullable SurfaceTransaction surfaceTransaction,
@@ -436,7 +692,11 @@ public class BaseDepthControllerImpl<
             mBaseSurfaceOverride = baseSurfaceOverride;
             Log.d(TAG, "setBaseSurfaceOverride: applying blur behind leash " + baseSurfaceOverride);
             SurfaceTransaction transaction = setupBlurSurface(null);
-            applyDepthAndBlur(transaction, applyImmediately, /* skipSimilarBlur */ false);
+            applyDepthAndBlur(
+                    transaction,
+                    applyImmediately,
+                    /* snapAsyncBlur */ false,
+                    /* skipSimilarBlur */ false);
         }
     }
 
@@ -499,14 +759,19 @@ public class BaseDepthControllerImpl<
             transaction = setupBlurSurface(transaction);
             if (mBaseSurface == null) {
                 mWaitingOnSurfaceValidity = false;
+                mAsyncBlurDriver.snapSilently(0f, 0f);
                 mCurrentBlur = 0;
-                mHasAppliedSurfaceState = false;
-                mLastAppliedBlurSurface = null;
+                mCurrentLinearBlurExact = 0f;
+                mCurrentBlurExact = 0f;
+                mCurrentBlurScrimAlpha = 0f;
                 applySurfaceTransaction(transaction, /* applyImmediately */ true);
                 clearWorkspaceDepthTargets();
                 return;
             }
-            applyDepthAndBlur(transaction, /* applyImmediately */ false,
+            applyDepthAndBlur(
+                    transaction,
+                    /* applyTransactionImmediately */ false,
+                    /* snapAsyncBlur */ false,
                     /* skipSimilarBlur */ false);
         }
     }
@@ -516,6 +781,8 @@ public class BaseDepthControllerImpl<
      * The blur percentage grows linearly with depth, and maxes out at 30% depth.
      */
     private static float mapDepthToBlur(float depth) {
-        return Interpolators.clampToProgress(depth, 0, 0.3f);
+        // Align 100% blur exactly with AllApps bottomSheetDepth (0.33f) so close swipes respond
+        // immediately with zero initial deadzone.
+        return Interpolators.clampToProgress(depth, 0f, 0.33f);
     }
 }

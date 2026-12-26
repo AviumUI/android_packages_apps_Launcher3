@@ -112,9 +112,11 @@ public class EdgeSwipeController implements TouchController {
             return false;
         }
         if (!mLauncher.isInState(LauncherState.NORMAL)) {
+            cancelImmediate();
             return false;
         }
         if (AbstractFloatingView.getTopOpenView(mLauncher) != null) {
+            cancelImmediate();
             return false;
         }
 
@@ -184,6 +186,13 @@ public class EdgeSwipeController implements TouchController {
             return true;
         }
         return mIntercepting;
+    }
+
+    public void cancelImmediate() {
+        if (mAppIndexController != null && (mIsActive || mAppIndexController.isShowing())) {
+            mAppIndexController.cancelImmediate();
+        }
+        resetState();
     }
 
     private void resetState() {
